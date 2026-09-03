@@ -1,0 +1,33 @@
+# Core
+pydantic>=2.5
+pyyaml
+numpy
+
+# Retrieval
+rank_bm25
+sentence-transformers>=3.0
+faiss-cpu
+
+# LLM (GPU path)
+torch
+transformers>=4.40
+peft
+bitsandbytes
+accelerate
+trl
+datasets
+
+# LLM (CPU/GGUF path -- optional, install if using serve.py with a .gguf model)
+# llama-cpp-python
+
+# Document ingestion
+pymupdf         # PDF text extraction
+python-docx     # DOCX parsing
+pillow          # image handling
+pytesseract     # OCR (requires the tesseract-ocr system binary too)
+
+# UI
+gradio
+
+# Testing
+pytest

@@ -1,0 +1,5 @@
+[
+  {"query": "What does Article 21 of the Constitution protect?", "relevant_chunk_ids": ["CONST_IND_ART21::21"]},
+  {"query": "What law applied to cheating offences before July 2024?", "relevant_chunk_ids": ["IPC_1860::420"]},
+  {"query": "What is Section 318 of the Bharatiya Nyaya Sanhita?", "relevant_chunk_ids": ["BNS_2023_S318::318"]}
+]

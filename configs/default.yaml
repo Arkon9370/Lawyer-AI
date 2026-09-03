@@ -1,0 +1,32 @@
+model:
+  base_model: "meta-llama/Meta-Llama-3-8B-Instruct"
+  quantization: "4bit"
+  max_new_tokens: 512
+  device: "auto"
+
+retrieval:
+  embedding_model: "sentence-transformers/all-MiniLM-L6-v2"
+  dense_top_k: 20
+  bm25_top_k: 20
+  rerank_top_k: 5
+  reranker_model: "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  fusion_method: "rrf"
+  min_confidence: 0.35
+
+chunking:
+  legal_max_tokens: 350
+  user_doc_chunk_words: 350
+  user_doc_overlap_words: 60
+
+memory:
+  recent_turns: 6
+  summary_interval: 4
+
+generation:
+  temperature: 0.1
+  top_p: 0.9
+  repetition_penalty: 1.1
+
+server_name: "127.0.0.1"
+server_port: 7860
+share: false
