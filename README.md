@@ -1,6 +1,8 @@
 # Lawyer AI - Local Indian Legal Advisory Assistant
 
-**Status**: `WORK IN PROGRESS`
+**Status**: **Active Development** 
+- hybrid RAG, QLoRA fine-tuning and local inference implemented.
+- evaluation and production work ongoing.
 
 A locally-run AI legal research assistant that fine-tunes LLaMA-3 on Indian law and grounds every answer in retrieved statutory text, so nothing you ask ever leaves your machine.
 
