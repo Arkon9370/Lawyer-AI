@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 
 from legal.corpus import load_legal_corpus
 from rag.hybrid import HybridIndex
@@ -17,27 +18,27 @@ from evaluation.retrieval import evaluate_retrieval
 from core.config import load_config
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--corpus", default="data/legal/sample_corpus.json")
-    parser.add_argument("--benchmark", default="data/training/retrieval_benchmark.sample.json")
-    args = parser.parse_args()
+    parser.add_argument("--corpus")
+    parser.add_argument("--benchmark")
+    parser.add_argument("--config", help="Path to a YAML configuration")
+    args = parser.parse_args(argv)
 
-    cfg = load_config()
-    chunks = load_legal_corpus(args.corpus)
+    cfg = load_config(args.config)
+    corpus = Path(args.corpus) if args.corpus else cfg.data_dir / "legal" / "sample_corpus.json"
+    benchmark = Path(args.benchmark) if args.benchmark else cfg.data_dir / "training" / "retrieval_benchmark.sample.json"
+    if not corpus.is_file() or not benchmark.is_file():
+        parser.error("Provide usable --corpus and --benchmark files. Demo files are included in the source distribution.")
+    chunks = load_legal_corpus(corpus)
 
     index = HybridIndex(namespace="legal_eval", embedding_model_name=cfg.retrieval.embedding_model)
     index.add(chunks)
 
-    metrics = evaluate_retrieval(index, args.benchmark)
+    metrics = evaluate_retrieval(index, benchmark)
     print(json.dumps(metrics, indent=2))
-    print(
-        "\nNOTE: this benchmark is a tiny sample matched to the placeholder "
-        "sample_corpus.json for wiring/testing purposes only. It is NOT a "
-        "measure of real-world legal retrieval quality. Point --corpus and "
-        "--benchmark at a real, verified corpus and a real labeled benchmark "
-        "before citing these numbers anywhere."
-    )
+    if corpus.name == "sample_corpus.json" or benchmark.name == "retrieval_benchmark.sample.json":
+        print("\nDemo evaluation on placeholder data. Use a verified corpus and labeled benchmark to assess retrieval quality.")
 
 
 if __name__ == "__main__":

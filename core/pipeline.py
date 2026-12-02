@@ -5,7 +5,8 @@ import logging
 from core.config import AppConfig
 from core.prompt_builder import build_prompt
 from core.router import classify_query
-from core.schemas import AnswerResult, SourceType
+from core.schemas import AnswerResult, DocumentStatus, QueryCategory, SourceType
+from legal.references import exact_provisions
 from memory.case_memory import ConversationMemory
 from models.loader import LocalLLM
 from rag.hybrid import HybridIndex, hybrid_search
@@ -20,7 +21,7 @@ class AILawyerPipeline:
     def __init__(
         self,
         cfg: AppConfig,
-        llm: LocalLLM,
+        llm: LocalLLM | None,
         legal_index: HybridIndex,
         user_index_factory,  # Callable[[session_id], HybridIndex]  (session isolation)
     ):
@@ -29,42 +30,95 @@ class AILawyerPipeline:
         self.legal_index = legal_index
         self.user_index_factory = user_index_factory
 
-    def answer(self, session_id: str, query: str, memory: ConversationMemory) -> AnswerResult:
-        user_index = self.user_index_factory(session_id)
-        category = classify_query(query, has_user_documents=not user_index.is_empty())
+    def answer(
+        self,
+        session_id: str,
+        query: str,
+        memory: ConversationMemory,
+        *,
+        use_legal: bool | None = None,
+        use_uploads: bool = True,
+        retrieve: bool = True,
+        legal_statuses: frozenset[DocumentStatus] | None = None,
+    ) -> AnswerResult:
+        if not retrieve:
+            if self.llm is None:
+                raise ValueError("Select a model to answer with retrieval off.")
+            answer = self.llm.generate(
+                "Answer the question below. Retrieval is off. No source passages were provided. "
+                "State uncertainty and avoid claiming to have reviewed any document. "
+                "Provide information, and avoid giving legal advice.\n\n"
+                f"{memory.context_for_prompt()}\n\nQuestion: {query}",
+                max_new_tokens=self.cfg.model.max_new_tokens,
+                temperature=self.cfg.generation.temperature,
+                top_p=self.cfg.generation.top_p,
+            )
+            memory.add_turn(query, answer)
+            return AnswerResult(answer=answer)
 
-        legal_results = hybrid_search(
-            self.legal_index,
-            query,
-            bm25_k=self.cfg.retrieval.bm25_top_k,
-            dense_k=self.cfg.retrieval.dense_top_k,
-            top_k=self.cfg.retrieval.rerank_top_k * 2,
-        )
+        user_index = self.user_index_factory(session_id)
+        has_uploads = use_uploads and not user_index.is_empty()
+        category = classify_query(query, has_user_documents=has_uploads)
+        if use_legal is None:
+            use_legal = category != QueryCategory.DOCUMENT_QA
+        elif category == QueryCategory.DOCUMENT_QA and use_legal and not use_uploads:
+            category = QueryCategory.LEGAL_RESEARCH
+
+        legal_results = []
+        exact = None
+        if use_legal:
+            exact = exact_provisions(self.legal_index.chunks, query, legal_statuses)
+            legal_results = exact if exact is not None else hybrid_search(
+                self.legal_index,
+                query,
+                bm25_k=self.cfg.retrieval.bm25_top_k,
+                dense_k=self.cfg.retrieval.dense_top_k,
+                top_k=self.cfg.retrieval.rerank_top_k * 2,
+                statuses=legal_statuses,
+            )
         user_results = hybrid_search(
             user_index,
             query,
             bm25_k=self.cfg.retrieval.bm25_top_k,
             dense_k=self.cfg.retrieval.dense_top_k,
             top_k=self.cfg.retrieval.rerank_top_k * 2,
-        ) if not user_index.is_empty() else []
+        ) if has_uploads else []
 
         combined = legal_results + user_results
-        if combined:
+        if combined and not exact and self.cfg.retrieval.reranker_model:
             combined = rerank(
                 query, combined, model_name=self.cfg.retrieval.reranker_model,
                 top_k=self.cfg.retrieval.rerank_top_k,
             )
+        else:
+            combined.sort(key=lambda result: (max(result.lexical_overlap, result.dense_score), result.fused_score), reverse=True)
+            combined = combined[:self.cfg.retrieval.rerank_top_k]
         confidence = retrieval_confidence(combined)
 
         legal_chunks = [c for c in combined if c.chunk.source_type == SourceType.LEGAL]
         user_chunks = [c for c in combined if c.chunk.source_type == SourceType.USER_DOCUMENT]
 
-        # Abstain rather than hallucinate when nothing useful was retrieved
-        # AND the query looked like it needed grounded legal information.
-        if should_abstain(confidence, self.cfg.retrieval.min_confidence) and category.value != "GENERAL_CHAT":
+        if not combined or should_abstain(confidence, self.cfg.retrieval.min_confidence):
             return AnswerResult(
                 answer=ABSTENTION_MESSAGE,
                 abstained=True,
+                query_category=category,
+                retrieval_confidence=confidence,
+            )
+
+        sources = [result.chunk for result in combined]
+        if self.llm is None:
+            matches = [
+                result.chunk for result in combined
+                if not should_abstain(retrieval_confidence([result]), self.cfg.retrieval.min_confidence)
+            ]
+            raw_answer = "Matching passages from the local index:\n\n" + "\n\n".join(
+                chunk.text for chunk in matches
+            )
+            memory.add_turn(query, raw_answer)
+            return AnswerResult(
+                answer=raw_answer,
+                sources=matches,
                 query_category=category,
                 retrieval_confidence=confidence,
             )
@@ -84,13 +138,14 @@ class AILawyerPipeline:
             top_p=self.cfg.generation.top_p,
         )
 
-        citations = validate_citations(raw_answer, [c.chunk for c in combined])
+        citations = validate_citations(raw_answer, sources)
 
         memory.add_turn(query, raw_answer)
 
         return AnswerResult(
             answer=raw_answer,
             citations=citations,
+            sources=sources,
             abstained=False,
             query_category=category,
             retrieval_confidence=confidence,

@@ -28,10 +28,17 @@ def extract_txt(path: str | Path) -> str:
 def extract_docx(path: str | Path) -> str:
     try:
         from docx import Document
+        from docx.table import Table
     except ImportError as e:
         raise ExtractionError("python-docx not installed") from e
     doc = Document(str(path))
-    return "\n".join(p.text for p in doc.paragraphs)
+    blocks = []
+    for block in doc.iter_inner_content():
+        if isinstance(block, Table):
+            blocks.extend(" | ".join(cell.text for cell in row.cells) for row in block.rows)
+        else:
+            blocks.append(block.text)
+    return "\n".join(blocks)
 
 
 def extract_image(path: str | Path) -> str:
@@ -48,39 +55,45 @@ def ocr_image(path_or_image) -> str:
             "OCR dependencies missing (pytesseract + tesseract-ocr binary + Pillow)"
         ) from e
 
-    img = path_or_image if hasattr(path_or_image, "convert") else Image.open(path_or_image)
-    img = img.convert("RGB")
-    text = pytesseract.image_to_string(img)
-    return text
+    try:
+        if isinstance(path_or_image, Image.Image):
+            return pytesseract.image_to_string(path_or_image.convert("RGB"))
+        with Image.open(path_or_image) as img:
+            return pytesseract.image_to_string(img.convert("RGB"))
+    except pytesseract.TesseractNotFoundError as exc:
+        raise ExtractionError("Install Tesseract OCR and make its executable available on PATH.") from exc
 
 
 def extract_pdf(path: str | Path) -> tuple[str, list[int]]:
     """Returns (full_text, ocr_pages) where ocr_pages lists 1-indexed page
     numbers that required OCR fallback."""
     try:
-        import fitz  # PyMuPDF
+        import pymupdf
     except ImportError as e:
         raise ExtractionError("PyMuPDF (pymupdf) not installed") from e
 
-    doc = fitz.open(str(path))
     pages_text: list[str] = []
     ocr_pages: list[int] = []
 
-    for i, page in enumerate(doc, start=1):
-        text = page.get_text().strip()
-        if len(text) < MIN_CHARS_PER_PAGE_BEFORE_OCR:
-            try:
-                pix = page.get_pixmap(dpi=300)
-                from PIL import Image
-                import io as _io
+    with pymupdf.open(str(path)) as doc:
+        for i, page in enumerate(doc, start=1):
+            text = page.get_text().strip()
+            if len(text) < MIN_CHARS_PER_PAGE_BEFORE_OCR:
+                try:
+                    from PIL import Image
 
-                img = Image.open(_io.BytesIO(pix.tobytes("png")))
-                text = ocr_image(img).strip()
-                if text:
-                    ocr_pages.append(i)
-            except ExtractionError:
-                logger.warning("OCR unavailable; page %d of %s left as extracted (possibly empty)", i, path)
-        pages_text.append(f"[PAGE {i}]\n{text}")
+                    pix = page.get_pixmap(dpi=300, colorspace=pymupdf.csRGB, alpha=False)
+                    with Image.frombytes("RGB", (pix.width, pix.height), pix.samples) as img:
+                        scanned_text = ocr_image(img).strip()
+                    if scanned_text:
+                        text = scanned_text
+                        ocr_pages.append(i)
+                except ExtractionError as exc:
+                    if not text:
+                        raise ExtractionError(f"Page {i} needs OCR. {exc}") from exc
+                    logger.warning("Page %d retained its embedded text. %s", i, exc)
+            if text:
+                pages_text.append(f"[PAGE {i}]\n{text}")
 
     return "\n\n".join(pages_text), ocr_pages
 

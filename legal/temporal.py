@@ -10,8 +10,31 @@ ask the user instead of silently picking one regime.
 from __future__ import annotations
 
 from datetime import date
+import re
 
 from core.schemas import Chunk, DocumentStatus
+
+HISTORICAL_ACT = re.compile(
+    r"\b(?:ipc|crpc|iea|indian penal code|code of criminal procedure|indian evidence act)\b", re.I
+)
+SUCCESSOR_ACT = re.compile(
+    r"\b(?:bns|bnss|bsa|bharatiya nyaya sanhita|bharatiya nagarik suraksha sanhita|bharatiya sakshya adhiniyam)\b",
+    re.I,
+)
+
+
+def library_statuses(selection: str, query: str) -> frozenset[DocumentStatus] | None:
+    """Scope a retrieval by indexed edition without inferring an event date."""
+    if selection == "auto":
+        if HISTORICAL_ACT.search(query):
+            selection = "all" if SUCCESSOR_ACT.search(query) else "historical"
+        else:
+            selection = "current"
+    if selection == "current":
+        return frozenset({DocumentStatus.IN_FORCE})
+    if selection == "historical":
+        return frozenset({DocumentStatus.HISTORICAL, DocumentStatus.REPEALED})
+    return None
 
 
 def applicable_chunks(chunks: list[Chunk], event_date: date | None) -> list[Chunk]:

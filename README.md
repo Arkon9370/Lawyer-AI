@@ -1,143 +1,145 @@
-# Lawyer AI - Local Indian Legal Advisory Assistant
+# Lawyer AI
 
-**Status**: **Active Development** 
-- hybrid RAG, QLoRA fine-tuning and local inference implemented.
-- evaluation and production work ongoing.
+Lawyer AI is a single-user local application for searching Indian legal sources and asking questions about documents. It supports PDF, DOCX, TXT, JPEG, and PNG. Source search shows matching passages and where they came from. Optional model mode drafts an answer from those passages.
 
-A locally-run AI legal research assistant that fine-tunes LLaMA-3 on Indian law and grounds every answer in retrieved statutory text, so nothing you ask ever leaves your machine.
+## Install the release
 
-It was created by refactoring and merging two prior prototypes (`ChatLawyerAI` and a Gemini-based multimodal RAG demo) into a proper hybrid-RAG + fine-tuned-LLM architecture.
+Download the wheel and its `SHA256SUMS` from the release folder. With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, run these commands from the directory containing the wheel:
 
----
-
-## Overview
-
-**Lawyer AI** is an attempt to build a legal information assistant that:
-
-1. Runs **entirely on your own machine** — no query, document, or conversation ever leaves your computer.
-2. Is **fine-tuned specifically on Indian law**, not generic legal text from other jurisdictions.
-3. **Grounds its answers in retrieved legal text** (RAG) instead of relying purely on what the model "remembers," which reduces hallucinated statutes and made-up section numbers.
-4. Is upfront about what it is — an **informational tool**, not a lawyer, and never a substitute for one.
-
-
-## Architecture
-
-```
-User Query
-    │
-    ▼
-Query Router (LEGAL_FACT / DOCUMENT_QA / CASE_ANALYSIS / ...)
-    │
-    ├──────────────┬──────────────┐
-    ▼              ▼              ▼
-Legal RAG      User-Doc RAG    Case Memory
-(global index) (session index) (recent turns +
-    │              │             rolling summary +
-    ▼              ▼             structured state)
- BM25 + Dense   BM25 + Dense
-    │              │
-    └──────┬───────┘
-           ▼
-   RRF Fusion + Reranker
-           │
-           ▼
-    Context Builder
-  (legal vs. user labeled)
-           │
-           ▼
-   Legal Prompt Builder
-           │
-           ▼
-  Local LLM (QLoRA / GGUF)
-           │
-    ┌──────┴──────┐
-    ▼             ▼
-Citation      Confidence /
-Validator     Abstention
-    │             │
-    └──────┬──────┘
-           ▼
-    Structured Answer
-    + Citations + Sources
-```
----
-
-## Tech Stack
-
-- **Base Model:** [`meta-llama/Meta-Llama-3-8B-Instruct`](https://huggingface.co/meta-llama/Meta-Llama-3-8B-Instruct) (gated — requires HF access)
-- **Fine-Tuning:** `peft` (QLoRA), `trl` (`SFTTrainer`)
-- **Quantization:** `bitsandbytes` (NF4, 4-bit, double quant)
-- **Retrieval:** `faiss-cpu`, `sentence-transformers` (`all-MiniLM-L6-v2`)
-- **Interface:** `gradio` (Blocks API)
-- **Core ML:** `torch`, `transformers`, `accelerate`, `datasets`
-
----
-
-## Hardware Requirements
-
-| Component | Minimum | Recommended |
-|---|---|---|
-| GPU VRAM | 8 GB | 16+ GB |
-| RAM | 16 GB | 32 GB |
-| Storage | 20 GB | 30 GB |
-> **CPU-only inference is not currently recommended** — it will be very slow with the base 8B model.
-
----
-## Setup
-
-```bash
-git clone [GITHUB REPO URL]
-cd [GITHUB REPO FOLDER]
-python -m venv venv
-source venv/bin/activate      # on Windows: venv\Scripts\activate
-pip install -r requirements.txt
+```text
+uv tool install --python 3.12 ./lawyer_ai-0.1.0rc2-py3-none-any.whl
+lawyer-ai doctor
+lawyer-ai serve
 ```
 
-> Requires Python 3.10+ and a CUDA-capable GPU for the fine-tuning and inference steps.
+Open <http://127.0.0.1:7860>. Use `lawyer-ai serve --port 7861` if the port is occupied. The packaged app stores data in your platform's per-user application data directory. `lawyer-ai doctor` shows the actual paths. Set `AI_LAWYER_HOME` to choose another writable workspace, and put optional runtime settings in `config.yaml` there or pass `--config`.
 
->LLaMA-3 is a gated model on Hugging Face. Before you can download it request access on the [official model page](https://huggingface.co/meta-llama/Meta-Llama-3-8B-Instruct). Once approved, authenticate locally:
+The wheel installs source search, document ingestion, and online connections. Optional local ML runtimes and the Tesseract OCR executable depend on your system. For local model or semantic retrieval setup, install the wheel into your own Python 3.12 virtual environment and add the appropriate runtimes there. The wheel starts with an empty legal library. Ingest documents you have permission to use with `lawyer-ai ingest --legal-corpus path/to/corpus.json`.
 
-```bash
-huggingface-cli login
+To replace a tool installation with a newer local wheel, run `uv tool install --force --python 3.12 ./path-to-new.whl`, then check `lawyer-ai --version`. The user workspace lives separately from the tool environment. The source archive supports rebuilding with `uv build`.
+
+Customer distribution needs a licensing decision for the PDF dependency, which is available under AGPLv3 or an Artifex commercial license. [PyMuPDF licensing](https://pymupdf.io/licensing)
+
+## Run from a checkout
+
+Use Python 3.12 in a `uv` virtual environment. Run these commands from the project directory on Linux, WSL, macOS, or Windows PowerShell.
+
+```text
+uv venv --python 3.12 .venv
+uv pip install -r requirements-local.txt
+uv run --no-project python serve.py
 ```
 
-```bash
-python ingest.py --legal-corpus data/legal/*.json                     # Index the legal corpus (see `core/schemas.py: LegalDocumentMeta`)
-python ingest.py --user-docs path/to/contract.pdf --session case_001  # Index a user document into a session
-python evaluate.py --corpus data/legal/sample_corpus.json \           #Run retrieval evaluation
-                    --benchmark data/training/retrieval_benchmark.sample.json
+Open <http://127.0.0.1:7860>. Use `serve.py --port 7861` if port 7860 is occupied. Press Ctrl+C in the server terminal to stop the app. If the environment is already activated, run `python serve.py` directly.
+
+The workspace opens in source search mode. Use **Answer settings** to choose the retrieval method and source scope, and select a result's source button to inspect the indexed passage. With the `legacy` extra installed, `lawyer-ai serve --legacy` opens the original Gradio interface.
+
+The lightweight install runs without a GPU, PyTorch, or model downloads. Use `requirements.txt` instead if you want the full development dependencies, including hardware-dependent ML packages. Scanned PDFs and images need the [Tesseract executable](https://tesseract-ocr.github.io/tessdoc/Installation.html) on your PATH. Run `tesseract --version` to check it.
+
+## Load sources
+
+You can upload a document and search it immediately. Try a question such as “What is the termination notice period in my document?” Browser uploads and conversation context belong to the current session. Refreshing the page starts a fresh session.
+
+To enable legal search, ingest one or more UTF-8 JSON files containing legal records, then start or restart the server. Each record needs a stable `document_id` and `text`. Include `title`, `section`, `subsection`, `clause`, jurisdiction, effective dates, status, and the official `source_url` as applicable. See the [sample format](data/legal/sample_corpus.json).
+
+```text
+uv run --no-project python ingest.py --legal-corpus path/to/verified-corpus.json
+uv run --no-project python serve.py
 ```
-```bash
-python serve.py           # Launch the local UI
-python train.py           # For fine tuning the model 
+
+The repository ships placeholder records for testing. For a demo, use `data/legal/sample_corpus.json` in the ingestion command and search for “Section 318 BNS”. The UI labels the demo corpus. Before using the app for actual legal research, replace the demo index with a verified corpus from official sources.
+
+```text
+uv run --no-project python ingest.py --replace --legal-corpus path/to/verified-corpus.json
 ```
-Requires a downloadable base model (default: `meta-llama/Meta-Llama-3-8B-Instruct`,
-gated — needs `huggingface-cli login`) and, ideally, GPU + `bitsandbytes` for
-4-bit inference. For CPU-only machines, set `model.gguf_path` in
-`configs/default.yaml` to a local GGUF file and install `llama-cpp-python`.
 
----
+Ingestion updates legal records that share a chunk identifier. Use `--replace` to remove records no longer in the input or rebuild after changing embedding models. The resulting index is stored locally under `indexes/legal/`. Only use index files you generated and control. The on-disk index uses Python pickle.
 
-## Privacy
+### Local official corpus
 
-- `serve.py` defaults to `server_name=127.0.0.1`, `share=False` — no public
-  tunnel, no external API calls for inference, embeddings, or OCR.
-- User documents are indexed into a **session-scoped** index
-  (`indexes/user/<session>.pkl`) and are never merged into the global legal
-  index.
+The [acquisition manifest](data/acquired_sources.json) records the editions, origins and checksums of the nine local PDFs. With those files in `data/legal/local/`, rebuild the provision index with:
 
----
+```text
+python -m legal.normalize_official
+python ingest.py --replace --legal-corpus data/legal/local/official_corpus.json
+```
 
-## Roadmap for the future (not yet implemented)
+The [extraction report](data/legal/normalization_report.json) lists provision counts and any withheld spans. The index covers numbered sections, constitutional articles, and the Preamble. Consult the PDFs for schedules, state variations, and publisher notes. **Legal editions** in Advanced settings lets you filter the current and historical collections. The default uses a named historical Act when the question explicitly mentions it. This selection does not determine which law applies to a particular event.
 
-- Real, verified, versioned Indian legal corpus (Constitution, BNS/BNSS/BSA,
-  major Central Acts, judgments) with provenance and a corpus-update pipeline
-- Actual QLoRA fine-tuning run on a real legal instruction dataset, plus
-  reported (not assumed) before/after ablation numbers
-- Document comparison feature (structured clause-level diff, not just two
-  retrieval calls)
-- DPO pass for citation/uncertainty behavior, after the above is stable
-- Learned query classifier if regex routing proves insufficient
-- Multilingual OCR/retrieval for regional-language documents
-- CPU/GGUF path benchmarking
+The raw PDFs, normalized text, and index stay local. The inventory and acquisition manifests record the reuse questions that remain before distributing the source files or a populated index to customers.
 
+### Training data review
+
+The [T01 audit](data/training/T01.audit.json) covers the pinned MIKE dataset. Reproduce it with `python -m training.audit data/training/local/T01.jsonl`. Its publisher declares CC BY 4.0. The audit found limited source links and repetitive responses in the linked subset. The Training screen reports the hold on factual fine-tuning and the approved row count.
+
+## Configure model inference
+
+The **Models** page detects system RAM, available disk space, and NVIDIA VRAM when visible to the host. It offers a searchable catalog of pinned open-weight checkpoints, including small language models. The catalog shows the license, checkpoint size, and estimated fit. Use **Download** to cache a checkpoint, then **Use model** to select it for chat. Fit estimates use the current memory reported to the server and can change if other applications or models are running.
+
+To use your own checkpoint, place a Transformers safetensors model folder or a GGUF file in the model directory shown in **Models** and refresh the catalog. Install the runtime appropriate to the checkpoint. Catalog downloads use Hugging Face. Previously installed models run from local files.
+
+Save a YAML file such as `local.yaml` in the project directory. Pass `--config local.yaml` to `serve.py`, `ingest.py`, and `evaluate.py` as applicable, or set `AI_LAWYER_CONFIG` for all three. Explicit local file paths are relative to the configuration file unless absolute. The [default config](configs/default.yaml) lists the retrieval and server settings.
+
+### PyTorch on CPU, NVIDIA CUDA, or Apple Silicon
+
+Install the [PyTorch build for your system](https://pytorch.org/get-started/locally/) in the same virtual environment, then install the model runtime.
+
+```text
+uv pip install transformers accelerate
+```
+
+```yaml
+answer_mode: model
+model:
+  base_model: HuggingFaceTB/SmolLM2-360M-Instruct
+  device: auto
+  quantization: none
+  max_new_tokens: 256
+```
+
+`auto` selects CUDA, Apple MPS, or CPU based on PyTorch availability. You can set the device directly. The example uses a [small general-purpose model](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct) for testing the setup. Choose a checkpoint that fits your available RAM or VRAM. A Hugging Face model ID may trigger a first-use download. For an offline setup, download the model in advance and set `base_model` to its local folder. For CUDA 4-bit or 8-bit inference, install `bitsandbytes` and set `quantization` to `4bit` or `8bit`. To use an existing LoRA adapter, install `peft` and set `adapter_dir` to the local adapter directory.
+
+### GGUF on CPU
+
+Install [llama-cpp-python](https://llama-cpp-python.readthedocs.io/en/latest/#installation) using the instructions for your platform. Point the config to a compatible local instruct GGUF file.
+
+```yaml
+answer_mode: model
+model:
+  gguf_path: ./models_store/model.gguf
+  max_new_tokens: 256
+```
+
+### Optional semantic retrieval
+
+Install `sentence-transformers` in the environment with your selected PyTorch build. Add the following settings to your configuration and rebuild your legal index with `--replace`.
+
+```yaml
+retrieval:
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  reranker_model: cross-encoder/ms-marco-MiniLM-L6-v2
+```
+
+Choose **Semantic search** or **Hybrid search** in Answer settings, and enable the optional cross-encoder in Advanced settings. The workspace builds a dense index on its first semantic query if the existing index uses keyword search. Rebuilding with `ingest.py --replace` lets you persist those embeddings for future launches. Use local model directories for an offline setup. After priming a Hugging Face cache, set `HF_HUB_OFFLINE=1` to force offline operation.
+
+With `answer_mode: model` configured, select **Local model** to generate a draft. Choose **Off** under retrieval to generate without indexed sources. Temperature and output token limits apply to generation. Changes to document chunk size apply to subsequent uploads.
+
+### Online providers
+
+Choose **Online model** and select OpenAI, Anthropic, or Gemini. Enter a provider API key and use **Test & list models**, or enter a model ID directly if your key has restricted model-list permissions. The provider bills usage to that key's account. OpenAI generation uses provider-managed sampling.
+
+The app keeps the key in the active tab and sends it with each authenticated request to the selected provider. It sends the question, applicable recent conversation, and any selected retrieval passages. Uploaded excerpts require a separate opt-in and are excluded from later online requests when sharing is off. **Clear key** clears the provider fields in the tab. The source-search and local-model modes do not send question or file content to a provider.
+
+## Local data and verification
+
+The server binds to loopback. The workspace stores the upload index and recent conversation in memory for the current browser session. File extraction uses temporary files, which the workspace removes once extraction completes. The legacy Gradio interface has its own temporary file cache.
+
+Run the tests and the sample retrieval benchmark with these commands.
+
+```text
+uv pip install pytest
+uv run --no-project python -m pytest -q
+uv run --no-project python evaluate.py
+```
+
+The project ships no trained legal adapter or verified production corpus. The sample evaluation checks retrieval wiring on placeholder data. Evaluate any deployed corpus and model on representative labeled queries before relying on them for legal research.

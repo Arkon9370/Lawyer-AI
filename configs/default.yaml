@@ -1,15 +1,11 @@
-model:
-  base_model: "meta-llama/Meta-Llama-3-8B-Instruct"
-  quantization: "4bit"
-  max_new_tokens: 512
-  device: "auto"
+answer_mode: sources
 
 retrieval:
-  embedding_model: "sentence-transformers/all-MiniLM-L6-v2"
+  embedding_model: null
   dense_top_k: 20
   bm25_top_k: 20
   rerank_top_k: 5
-  reranker_model: "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  reranker_model: null
   fusion_method: "rrf"
   min_confidence: 0.35
 

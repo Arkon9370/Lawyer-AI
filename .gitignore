@@ -1,3 +1,15 @@
 INFO.md
 .pytest_cache/
 .env
+.venv/
+__pycache__/
+indexes/
+conversations/
+models_store/
+build/
+dist/
+*.egg-info/
+
+# Locally acquired source material and training inputs
+/data/legal/local/
+/data/training/local/

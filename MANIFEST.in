@@ -1,0 +1,14 @@
+include requirements.txt requirements-local.txt
+include configs/default.yaml
+include data/source_inventory.csv data/acquired_sources.json
+include data/legal/normalization_report.json data/legal/sample_corpus.json
+include data/training/T01.audit.json data/training/retrieval_benchmark.sample.json
+recursive-include tests *.py
+prune .venv
+prune data/legal/local
+prune data/training/local
+prune indexes
+prune conversations
+prune models_store
+prune dist
+global-exclude *.pyc *.pyo *.pkl *.gguf *.safetensors .env .env.*

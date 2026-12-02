@@ -54,6 +54,7 @@ class Chunk(BaseModel):
     # legal-specific structural pointers (optional; None for user docs)
     chapter: Optional[str] = None
     section: Optional[str] = None
+    provision_kind: str = "section"
     subsection: Optional[str] = None
     clause: Optional[str] = None
 
@@ -67,6 +68,9 @@ class Chunk(BaseModel):
     effective_until: Optional[date] = None
     jurisdiction: str = "India"
     source_url: Optional[str] = None
+    title: Optional[str] = None
+    source: Optional[str] = None
+    last_verified: Optional[date] = None
 
 
 class RetrievedChunk(BaseModel):
@@ -74,6 +78,7 @@ class RetrievedChunk(BaseModel):
     bm25_score: float = 0.0
     dense_score: float = 0.0
     fused_score: float = 0.0
+    lexical_overlap: float = 0.0
     rerank_score: Optional[float] = None
 
 
@@ -118,6 +123,7 @@ class CaseState(BaseModel):
 class AnswerResult(BaseModel):
     answer: str
     citations: list[Citation] = Field(default_factory=list)
+    sources: list[Chunk] = Field(default_factory=list)
     abstained: bool = False
     clarification_needed: Optional[str] = None
     query_category: Optional[QueryCategory] = None

@@ -1,0 +1,290 @@
+"""Pinned local model catalog and machine fit estimates."""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import platform
+import shutil
+import subprocess
+from dataclasses import dataclass, replace
+from importlib.util import find_spec
+from pathlib import Path
+from threading import Lock, Thread
+
+import psutil
+from huggingface_hub import hf_hub_download
+from huggingface_hub.constants import HF_HUB_CACHE
+
+from core.config import ModelConfig, workspace_dir
+
+logger = logging.getLogger(__name__)
+MIB = 1024 ** 2
+GIB = 1024 ** 3
+COMMON_FILES = ("config.json", "generation_config.json", "tokenizer.json", "tokenizer_config.json", "README.md")
+
+
+@dataclass(frozen=True)
+class CatalogModel:
+    id: str
+    label: str
+    parameters: str
+    repo: str
+    revision: str
+    weights_bytes: int
+    shards: int = 1
+
+    @property
+    def weights(self) -> tuple[str, ...]:
+        if self.shards == 1:
+            return ("model.safetensors",)
+        return tuple(f"model-{index:05d}-of-{self.shards:05d}.safetensors" for index in range(1, self.shards + 1))
+
+    @property
+    def runtime_files(self) -> tuple[str, ...]:
+        index = ("model.safetensors.index.json",) if self.shards > 1 else ()
+        return ("config.json", "tokenizer.json", "tokenizer_config.json", *index, *self.weights)
+
+
+CATALOG = {
+    model.id: model for model in (
+        CatalogModel("smollm2-135m", "SmolLM2 135M Instruct", "135M", "HuggingFaceTB/SmolLM2-135M-Instruct",
+                     "12fd25f77366fa6b3b4b768ec3050bf629380bac", 269060552),
+        CatalogModel("smollm2-360m", "SmolLM2 360M Instruct", "360M", "HuggingFaceTB/SmolLM2-360M-Instruct",
+                     "a10cc1512eabd3dde888204e902eca88bddb4951", 723674912),
+        CatalogModel("qwen-05b", "Qwen2.5 0.5B Instruct", "0.5B", "Qwen/Qwen2.5-0.5B-Instruct",
+                     "7ae557604adf67be50417f59c2c2f167def9a775", 988097824),
+        CatalogModel("qwen-15b", "Qwen2.5 1.5B Instruct", "1.5B", "Qwen/Qwen2.5-1.5B-Instruct",
+                     "989aa7980e4cf806f80c7fef2b1adb7bc71aa306", 3087467144),
+        CatalogModel("smollm2-17b", "SmolLM2 1.7B Instruct", "1.7B", "HuggingFaceTB/SmolLM2-1.7B-Instruct",
+                     "31b70e2e869a7173562077fd711b654946d38674", 3422777952),
+        CatalogModel("smollm3-3b", "SmolLM3 3B", "3B", "HuggingFaceTB/SmolLM3-3B",
+                     "a07cc9a04f16550a088caea529712d1d335b0ac1", 6150235008, 2),
+        CatalogModel("qwen-7b", "Qwen2.5 7B Instruct", "7B", "Qwen/Qwen2.5-7B-Instruct",
+                     "a09a35458c702b33eeacc393d103063234e8bc28", 15231291208, 4),
+    )
+}
+
+
+class ModelCatalogError(Exception):
+    pass
+
+
+def hardware_profile(cache_dir: Path) -> dict:
+    memory = psutil.virtual_memory()
+    storage = cache_dir
+    while not storage.exists() and storage.parent != storage:
+        storage = storage.parent
+    gpus = []
+    try:
+        output = subprocess.run(
+            ["nvidia-smi", "--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=3, check=True,
+        ).stdout
+        for row in output.splitlines():
+            name, total, free = row.rsplit(",", 2)
+            gpus.append({"name": name.strip(), "total": int(total) * MIB, "free": int(free) * MIB})
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    return {
+        "platform": platform.system(), "architecture": platform.machine(),
+        "cpu_count": psutil.cpu_count(logical=True),
+        "ram_total": memory.total, "ram_available": memory.available,
+        "disk_free": shutil.disk_usage(storage).free, "gpus": gpus,
+        "apple_silicon": platform.system() == "Darwin" and platform.machine() == "arm64",
+        "transformers": find_spec("torch") is not None and find_spec("transformers") is not None,
+        "gguf": find_spec("llama_cpp") is not None,
+    }
+
+
+def estimate_fit(weights_bytes: int, hardware: dict, *, gguf: bool = False) -> tuple[str | None, str]:
+    ram = hardware["ram_available"]
+    if gguf:
+        if not hardware["gguf"]:
+            return None, "Install llama-cpp-python for GGUF files."
+        if ram >= weights_bytes + 768 * MIB:
+            return "cpu", "Estimated to fit in available system RAM."
+        return None, "Estimated system RAM is insufficient for this GGUF."
+    if not hardware["transformers"]:
+        return None, "Install PyTorch and Transformers to run this model."
+    gpu = hardware["gpus"][0] if hardware["gpus"] else None
+    # The full-precision loader stages checkpoint tensors in system memory.
+    if gpu and gpu["free"] >= weights_bytes * 1.2 + 384 * MIB and ram >= weights_bytes + 384 * MIB:
+        return "cuda", "Estimated to fit in available NVIDIA VRAM and system RAM."
+    if hardware["apple_silicon"] and ram >= weights_bytes * 1.25 + 768 * MIB:
+        return "mps", "Estimated to fit in Apple Silicon unified memory."
+    if ram >= weights_bytes * 2.15 + 768 * MIB:
+        return "cpu", "Estimated to fit in available system RAM using CPU."
+    return None, "Estimated RAM or VRAM is insufficient at this precision."
+
+
+def possible_device(weights_bytes: int, hardware: dict) -> str | None:
+    total = {
+        **hardware,
+        "ram_available": hardware["ram_total"] * 0.85,
+        "gpus": [{**gpu, "free": gpu["total"]} for gpu in hardware["gpus"]],
+    }
+    return estimate_fit(weights_bytes, total)[0]
+
+
+def transformers_file_size(directory: Path) -> int:
+    """Check a local safetensors directory and return the combined weight size."""
+    if not all((directory / filename).is_file() for filename in ("config.json", "tokenizer_config.json")):
+        return 0
+    single = directory / "model.safetensors"
+    if single.is_file():
+        return single.stat().st_size
+    index = directory / "model.safetensors.index.json"
+    if not index.is_file() or index.stat().st_size > 4 * MIB:
+        return 0
+    metadata = json.loads(index.read_text(encoding="utf-8"))
+    weight_map = metadata.get("weight_map") if isinstance(metadata, dict) else None
+    if not isinstance(weight_map, dict):
+        return 0
+    weights = set(weight_map.values())
+    if not weights or any(
+        not isinstance(name, str) or Path(name).name != name or not name.endswith(".safetensors")
+        or not (directory / name).is_file() for name in weights
+    ):
+        return 0
+    return sum((directory / name).stat().st_size for name in weights)
+
+
+class ModelCatalog:
+    def __init__(self, configured: ModelConfig | None, *, cache_dir=None, import_dir=None):
+        self.configured = configured
+        self.cache_dir = Path(cache_dir or HF_HUB_CACHE).expanduser()
+        self.import_dir = Path(import_dir or workspace_dir() / "models_store")
+        self.lock = Lock()
+        self.jobs: dict[str, dict] = {}
+
+    def _snapshot(self, model: CatalogModel) -> Path:
+        return self.cache_dir / f"models--{model.repo.replace('/', '--')}" / "snapshots" / model.revision
+
+    def _installed(self, model: CatalogModel) -> bool:
+        folder = self._snapshot(model)
+        try:
+            return all((folder / name).is_file() for name in model.runtime_files) and sum(
+                (folder / name).stat().st_size for name in model.weights
+            ) == model.weights_bytes
+        except OSError:
+            return False
+
+    def _imports(self):
+        if not self.import_dir.is_dir():
+            return
+        try:
+            candidates = sorted(self.import_dir.iterdir())
+        except OSError:
+            return
+        for candidate in candidates:
+            try:
+                if candidate.is_symlink():
+                    continue
+                gguf = candidate.is_file() and candidate.suffix.lower() == ".gguf"
+                size = candidate.stat().st_size if gguf else transformers_file_size(candidate) if candidate.is_dir() else 0
+                if size:
+                    identifier = "import-" + hashlib.sha256(candidate.name.encode()).hexdigest()[:16]
+                    yield identifier, candidate, size, gguf
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+
+    def inventory(self) -> dict:
+        hardware = hardware_profile(self.cache_dir)
+        with self.lock:
+            jobs = {key: value.copy() for key, value in self.jobs.items()}
+        models = []
+        if self.configured is not None:
+            configured_path = Path(self.configured.gguf_path or self.configured.base_model)
+            models.append({
+                "id": "configured", "label": configured_path.name, "kind": "configured",
+                "installed": True, "usable": True, "device": self.configured.device,
+                "fit": "Use the runtime settings from the server configuration.",
+            })
+        for model in CATALOG.values():
+            installed = self._installed(model)
+            device, fit = estimate_fit(model.weights_bytes, hardware)
+            # A previously loaded model can consume free memory. Installed models stay selectable
+            # when they fit total hardware and the server can release its previous model first.
+            possible = possible_device(model.weights_bytes, hardware)
+            job = jobs.get(model.id)
+            disk_ok = hardware["disk_free"] >= model.weights_bytes + 64 * MIB
+            models.append({
+                "id": model.id, "label": model.label, "kind": "catalog", "parameters": model.parameters,
+                "license": "Apache-2.0", "url": f"https://huggingface.co/{model.repo}/tree/{model.revision}",
+                "bytes": model.weights_bytes, "installed": installed,
+                "usable": bool(device or (installed and possible)), "device": device or possible,
+                "fit": fit if device or not possible else "May fit once other applications or models release memory.",
+                "downloadable": disk_ok and bool(device or possible),
+                "download_issue": "" if disk_ok else "Not enough free disk space for this download.",
+                "job": job,
+            })
+        for identifier, path, size, gguf in self._imports():
+            device, fit = estimate_fit(size, hardware, gguf=gguf)
+            models.append({
+                "id": identifier, "label": path.name, "kind": "imported", "bytes": size,
+                "license": "User-supplied file", "installed": True, "usable": bool(device),
+                "device": device, "fit": fit,
+            })
+        return {"hardware": hardware, "models": models, "models_dir": str(self.import_dir)}
+
+    def config_for(self, identifier: str) -> ModelConfig:
+        if identifier == "configured" and self.configured is not None:
+            return self.configured
+        model = CATALOG.get(identifier)
+        if model:
+            if not self._installed(model):
+                raise ModelCatalogError("Download this model before selecting it.")
+            device, fit = estimate_fit(model.weights_bytes, hardware_profile(self.cache_dir))
+            if device is None:
+                raise ModelCatalogError(fit)
+            return ModelConfig(base_model=str(self._snapshot(model)), adapter_dir="", device=device)
+        for imported_id, path, size, gguf in self._imports():
+            if identifier == imported_id:
+                device, fit = estimate_fit(size, hardware_profile(self.cache_dir), gguf=gguf)
+                if device is None:
+                    raise ModelCatalogError(fit)
+                return ModelConfig(base_model=str(path), gguf_path=str(path) if gguf else None,
+                                   adapter_dir="", device=device)
+        raise ModelCatalogError("Choose an installed local model from the catalog.")
+
+    def start_download(self, identifier: str) -> dict:
+        model = CATALOG.get(identifier)
+        if model is None:
+            raise ModelCatalogError("This model is not in the download catalog.")
+        if self._installed(model):
+            return {"state": "complete", "message": "Already downloaded."}
+        hardware = hardware_profile(self.cache_dir)
+        if hardware["disk_free"] < model.weights_bytes + 64 * MIB:
+            raise ModelCatalogError("Free disk space before downloading this model.")
+        if possible_device(model.weights_bytes, hardware) is None:
+            raise ModelCatalogError("This checkpoint does not fit the detected hardware and runtime.")
+        with self.lock:
+            for other, job in self.jobs.items():
+                if job["state"] == "running":
+                    if other == identifier:
+                        return job.copy()
+                    raise ModelCatalogError("Wait for the current model download to finish.")
+            job = {"state": "running", "done": 0, "total": 0, "message": "Preparing download"}
+            self.jobs[identifier] = job
+            Thread(target=self._download, args=(model,), daemon=True).start()
+            return job.copy()
+
+    def _download(self, model: CatalogModel):
+        files = tuple(dict.fromkeys((*COMMON_FILES, *model.runtime_files,
+                                     *(("LICENSE",) if model.repo.startswith("Qwen/") else ()))))
+        try:
+            for count, name in enumerate(files, 1):
+                with self.lock:
+                    self.jobs[model.id] = {"state": "running", "done": count - 1, "total": len(files),
+                                           "message": f"Fetching {name}"}
+                hf_hub_download(model.repo, name, revision=model.revision, cache_dir=self.cache_dir, token=False)
+            if not self._installed(model):
+                raise ModelCatalogError("The cached weights did not match the pinned checkpoint.")
+        except Exception:
+            logger.exception("Model download failed for %s", model.id)
+            result = {"state": "failed", "message": "Download failed. Check the connection and disk space, then retry."}
+        else:
+            result = {"state": "complete", "message": "Ready to use locally.", "done": len(files), "total": len(files)}
+        with self.lock:
+            self.jobs[model.id] = result
