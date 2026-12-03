@@ -2,22 +2,26 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 import hashlib
 import json
 import re
 from collections import Counter
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
-import pymupdf
+import pypdfium2.raw as pdfium
 
 from core.config import ROOT, workspace_dir
+from documents.pdf import open_pdf
 
 HEADING = re.compile(r"^\*?\s*\[?\s*(?P<number>\d{1,3}[A-Z]{0,3})\s*\.(?:\s*\S.*)?$")
 IPC_GOVERNMENT = re.compile(r"^\[17\s+[“\"]Government[”\"]\.", re.I)
 STATE_NOTE = re.compile(r"^STATE AMENDMENTS?\b", re.I)
 END_MATTER = re.compile(r"^(?:THE\s+)?(?:(?:FIRST|SECOND|THIRD)\s+)?SCHEDULE\b", re.I)
 FRONT_HEADER = re.compile(r"^\s*(?:ARTICLES|SECTIONS)\s+", re.I)
+CONSTITUTION_HEADER = re.compile(r"^(?:\d+\s+)?THE CONSTITUTION OF INDIA(?:\s+\d+)?$")
 
 
 @dataclass(frozen=True)
@@ -45,28 +49,55 @@ PUBLICATIONS = {
 
 
 def page_lines(page, minimum_size: float | None = None) -> list[tuple[str, bool]]:
-    raw = [line for block in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT, sort=True)["blocks"]
-           for line in block.get("lines", [])]
-    fonts = Counter()
-    for line in raw:
-        for span in line["spans"]:
-            fonts[round(span["size"], 1)] += len(span["text"].strip())
-    if not fonts:
-        return []
-    size = fonts.most_common(1)[0][0]
-    threshold = size - 0.55 if minimum_size is None else minimum_size
-    lines = []
-    for line in raw:
-        spans = [span for span in line["spans"]
-                 if span["size"] >= threshold and not span["flags"] & pymupdf.TEXT_FONT_SUPERSCRIPT]
-        if not spans:
-            continue
-        text = "".join(span["text"] for span in spans).strip()
-        if not text or not text.strip(" _-–—*") or text.isdecimal():
-            continue
-        bold_start = any(span["flags"] & pymupdf.TEXT_FONT_BOLD for span in spans[:3])
-        lines.append((text, bold_start))
-    return lines
+    """Recover visual lines and detect bold provision headings."""
+    with closing(page.get_textpage()) as textpage:
+        glyphs = []
+        fonts = Counter()
+        x, y = ctypes.c_double(), ctypes.c_double()
+        x_pointer, y_pointer = ctypes.byref(x), ctypes.byref(y)
+        for index in range(textpage.count_chars()):
+            code = pdfium.FPDFText_GetUnicode(textpage, index)
+            if code < 32 or code > 0x10FFFF:
+                continue
+            char = chr(code)
+            size = pdfium.FPDFText_GetFontSize(textpage, index)
+            if not char.isspace() and (size <= 1 or abs(pdfium.FPDFText_GetCharAngle(textpage, index)) > 0.01):
+                continue
+            if not pdfium.FPDFText_GetCharOrigin(textpage, index, x_pointer, y_pointer):
+                continue
+            if not char.isspace():
+                fonts[round(size, 1)] += 1
+            glyphs.append((y.value, x.value, index, char, size))
+        if not fonts:
+            return []
+        threshold = fonts.most_common(1)[0][0] - 0.55 if minimum_size is None else minimum_size
+
+        rows = []
+        for glyph in sorted(glyphs, key=lambda glyph: -glyph[0]):
+            if glyph[4] < threshold and not glyph[3].isspace():
+                continue
+            if not rows or rows[-1][0][0] - glyph[0] > 1.5:
+                rows.append([])
+            rows[-1].append(glyph)
+
+        lines = []
+        for row in rows:
+            row.sort(key=lambda glyph: glyph[1])
+            pieces = []
+            right = None
+            for _, left, index, char, size in row:
+                if right is not None and left - right > max(1.25, size * 0.17):
+                    if pieces and not pieces[-1].isspace() and not char.isspace():
+                        pieces.append(" ")
+                pieces.append(char)
+                right = textpage.get_charbox(index, loose=True)[2]
+            text = "".join(pieces).strip()
+            if not text.strip(" _-–—*") or text.isdecimal():
+                continue
+            leading = [glyph[2] for glyph in row if not glyph[3].isspace()][:12]
+            bold_start = any(pdfium.FPDFText_GetFontWeight(textpage, index) >= 600 for index in leading)
+            lines.append((text, bold_start))
+        return lines
 
 
 def number_key(number: str) -> tuple[int, str]:
@@ -77,9 +108,14 @@ def number_key(number: str) -> tuple[int, str]:
 def table_of_contents(pdf, publication: Publication) -> set[str]:
     contents = set()
     constitution = publication.document == "CONSTITUTION"
-    for page in pdf[3 if constitution else 0:publication.first_page - 1]:
-        # The Constitution uses much smaller type for the linked article numbers.
-        headings = page.get_text(sort=True).splitlines() if constitution else [text for text, _ in page_lines(page)]
+    for index in range(3 if constitution else 0, publication.first_page - 1):
+        with closing(pdf[index]) as page:
+            # The Constitution uses much smaller type for the linked article numbers.
+            if constitution:
+                with closing(page.get_textpage()) as textpage:
+                    headings = textpage.get_text_bounded().splitlines()
+            else:
+                headings = [text for text, _ in page_lines(page)]
         for text in headings:
             text = text.strip()
             if constitution and text == "SCHEDULES":
@@ -96,12 +132,14 @@ def split_provisions(pdf, publication: Publication) -> tuple[dict[str, tuple[int
     seen = {}
     current = None
     skip_amendment = False
-    for page in pdf[publication.first_page - 1:publication.last_page]:
+    for index in range(publication.first_page - 1, publication.last_page):
         # The pinned historical scans use smaller body text on these pages.
         minimum = 9.65 if publication.document == "CRPC" else None
         if publication.document == "IPC":
-            minimum = {109: 6.5, 110: 9.5}.get(page.number + 1)
-        for text, bold_start in page_lines(page, minimum):
+            minimum = {109: 6.5, 110: 9.5}.get(index + 1)
+        with closing(pdf[index]) as page:
+            lines = page_lines(page, minimum)
+        for text, bold_start in lines:
             if current == str(publication.last_provision) and END_MATTER.match(text):
                 return seen, expected
             if STATE_NOTE.match(text):
@@ -122,11 +160,13 @@ def split_provisions(pdf, publication: Publication) -> tuple[dict[str, tuple[int
                 if current is not None and number_key(number) <= number_key(current):
                     continue
                 current = number
-                seen[number] = (page.number + 1, [])
+                seen[number] = (index + 1, [])
                 skip_amendment = False
             if current is not None and not skip_amendment:
                 stripped = text.upper().strip(" []")
-                if stripped == publication.title.upper() or stripped == publication.document:
+                if stripped in {publication.title.upper(), publication.document}:
+                    continue
+                if publication.document == "CONSTITUTION" and CONSTITUTION_HEADER.fullmatch(stripped):
                     continue
                 seen[current][1].append(text)
     return seen, expected
@@ -148,10 +188,12 @@ def normalize(acquisition: Path, root: Path = ROOT) -> tuple[list[dict], dict]:
     for identifier, publication in PUBLICATIONS.items():
         entry = entries[identifier]
         path = verify_artifact(entry, root)
-        with pymupdf.open(path) as pdf:
+        with open_pdf(path) as pdf:
             provisions, expected = split_provisions(pdf, publication)
             if identifier == "L01":
-                preamble = re.search(r"PREAMBLE\s+WE, THE PEOPLE.*?THIS CONSTITUTION\.", pdf[31].get_text(sort=True), re.S)
+                with closing(pdf[31]) as page, closing(page.get_textpage()) as textpage:
+                    page_text = textpage.get_text_bounded().replace("\r\n", "\n")
+                    preamble = re.search(r"PREAMBLE\s+WE, THE PEOPLE.*?THIS CONSTITUTION\.", page_text, re.S)
                 if preamble is None:
                     raise ValueError("The source PDF is missing the expected Preamble")
                 all_records.append({

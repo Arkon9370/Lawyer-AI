@@ -1,19 +1,22 @@
 """Verify the installed console script and live server outside the source tree."""
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import socket
 import subprocess
 import sys
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from importlib.metadata import version as installed_version
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
 import httpx
-import pymupdf
+import pypdfium2
+import pypdfium2.raw as pdfium
 from docx import Document
 from core.config import SOURCE_CHECKOUT
 
@@ -72,6 +75,41 @@ def upload(client, headers, name, content):
         "/api/documents", headers=headers,
         data={"words": "100"}, files={"upload": (name, content, "application/octet-stream")},
     )
+
+
+def text_pdf_page(pdf, text):
+    with closing(pdf.new_page(540, 220)) as page:
+        obj = pdfium.FPDFPageObj_NewTextObj(pdf, b"Helvetica", 17)
+        assert obj
+        encoded = (text + "\0").encode("utf-16-le")
+        characters = (ctypes.c_uint16 * (len(encoded) // 2)).from_buffer_copy(encoded)
+        assert pdfium.FPDFText_SetText(obj, characters)
+        pdfium.FPDFPageObj_Transform(obj, 1, 0, 0, 1, 36, 150)
+        page.insert_obj(pypdfium2.PdfTextObj(obj))
+        page.gen_content()
+
+
+def pdf_fixtures(with_ocr):
+    embedded = BytesIO()
+    with pypdfium2.PdfDocument.new() as pdf:
+        text_pdf_page(pdf, "The renewal fee is twelve hundred rupees.")
+        pdf.save(embedded)
+    if not with_ocr:
+        return embedded.getvalue(), b"", b""
+
+    png = BytesIO()
+    image_pdf = BytesIO()
+    with pypdfium2.PdfDocument.new() as pdf:
+        text_pdf_page(pdf, "The scanned permit identifies the eastern warehouse.")
+        with closing(pdf[0]) as page, closing(page.render(scale=2.5)) as bitmap, bitmap.to_pil() as image:
+            image.save(png, format="PNG")
+            with image.convert("RGB") as rgb:
+                rgb.save(image_pdf, format="PDF", resolution=180)
+    mixed = BytesIO()
+    with pypdfium2.PdfDocument(embedded.getvalue()) as pdf, pypdfium2.PdfDocument(image_pdf.getvalue()) as scan:
+        pdf.import_pages(scan)
+        pdf.save(mixed)
+    return embedded.getvalue(), png.getvalue(), mixed.getvalue()
 
 
 def main():
@@ -143,14 +181,11 @@ def main():
                 docx = root / "notice.docx"
                 document.save(docx)
                 assert upload(client, first, docx.name, docx.read_bytes()).is_success
-                with pymupdf.open() as pdf:
-                    page = pdf.new_page()
-                    page.insert_text((72, 72), "The renewal fee is twelve hundred rupees.")
-                    pdf_bytes = pdf.tobytes()
-                    scan = pdf.new_page()
-                    scan.insert_text((72, 72), "The scanned permit identifies the eastern warehouse.")
-                    image = scan.get_pixmap(dpi=180).tobytes("png")
-                assert upload(client, first, "renewal.pdf", pdf_bytes).is_success
+                pdf_bytes, image, mixed = pdf_fixtures(doctor["ocr"])
+                text_upload = upload(client, first, "renewal.pdf", pdf_bytes)
+                assert text_upload.is_success, text_upload.text
+                assert text_upload.json()["documents"][-1]["ocr_pages"] == []
+                assert upload(client, first, "broken.pdf", b"invalid").status_code == 422
                 assert upload(client, first, "broken.docx", b"invalid").status_code == 422
                 assert "seven business days" in ask(client, first, "deposit refunded", "uploads")["answer"]
                 assert "forty calendar days" in ask(client, first, "notice period", "uploads")["answer"]
@@ -158,6 +193,14 @@ def main():
                 assert ask(client, second, "deposit refunded", "uploads")["abstained"]
                 assert ask(client, first, "deposit refunded", "legal")["abstained"]
                 if doctor["ocr"]:
+                    indexed = upload(client, first, "mixed.pdf", mixed)
+                    assert indexed.is_success, indexed.text
+                    assert indexed.json()["documents"][-1]["ocr_pages"] == [2]
+                    scan = ask(client, first, "permit eastern warehouse", "uploads")
+                    assert any(
+                        source["source_filename"] == "mixed.pdf" and source["page"] == 2
+                        for source in scan["sources"]
+                    )
                     indexed = upload(client, first, "scanned.png", image)
                     assert indexed.is_success, indexed.text
                     scan = ask(client, first, "permit eastern warehouse", "uploads")
@@ -177,7 +220,7 @@ def main():
             "TXT, DOCX and PDF extraction", "invalid upload recovery",
             "source filtering and session isolation", "session deletion",
         ],
-        "ocr": "passed" if doctor["ocr"] else "skipped (Tesseract unavailable)",
+        "ocr": "PNG and mixed PDF passed" if doctor["ocr"] else "skipped (Tesseract unavailable)",
         "hub_offline": True,
     }))
 

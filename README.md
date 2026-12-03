@@ -7,7 +7,7 @@ Lawyer AI is a single-user local application for searching Indian legal sources 
 Download the wheel and its `SHA256SUMS` from the release folder. With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, run these commands from the directory containing the wheel:
 
 ```text
-uv tool install --python 3.12 ./lawyer_ai-0.1.0rc2-py3-none-any.whl
+uv tool install --python 3.12 ./lawyer_ai-0.1.0rc3-py3-none-any.whl
 lawyer-ai doctor
 lawyer-ai serve
 ```
@@ -18,7 +18,7 @@ The wheel installs source search, document ingestion, and online connections. Op
 
 To replace a tool installation with a newer local wheel, run `uv tool install --force --python 3.12 ./path-to-new.whl`, then check `lawyer-ai --version`. The user workspace lives separately from the tool environment. The source archive supports rebuilding with `uv build`.
 
-Customer distribution needs a licensing decision for the PDF dependency, which is available under AGPLv3 or an Artifex commercial license. [PyMuPDF licensing](https://pymupdf.io/licensing)
+PDF extraction and rendering use pypdfium2, available under Apache-2.0 or BSD-3-Clause. Its upstream wheels include PDFium and its third-party license notices. Preserve those notices if you bundle the dependency into an installer. [pypdfium2 licensing](https://github.com/pypdfium2-team/pypdfium2#licensing)
 
 ## Run from a checkout
 
