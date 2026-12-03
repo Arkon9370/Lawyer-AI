@@ -261,6 +261,21 @@ button:disabled { cursor: default; opacity: .6; }
 .passage { margin: 12px 0 0; padding: 10px 13px; border-left: 3px solid var(--accent); background: var(--paper); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .citation { white-space: normal; text-align: left; max-width: 100%; overflow-wrap: anywhere; }
 #workspace-status, #document-status { padding: 4px 2px; overflow-wrap: anywhere; }
+#workspace-status.model-loading::before {
+  content: "";
+  display: inline-block;
+  width: .8em;
+  height: .8em;
+  margin-inline-end: .5em;
+  vertical-align: -.05em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #workspace-status.model-loading::before { animation: model-loading-spin .85s linear infinite; }
+}
+@keyframes model-loading-spin { to { transform: rotate(360deg); } }
 .object a { font-size: .86rem; }
 .catalog-filter { margin: 11px 0 0; color: var(--muted); }
 #hardware { padding: 0; }

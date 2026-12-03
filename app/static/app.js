@@ -3,6 +3,7 @@
 const byId = (id) => document.getElementById(id);
 const all = (selector) => [...document.querySelectorAll(selector)];
 const nav = all("[data-page]");
+const sourceSearchHint = "To use Source search, choose a retrieval method in Answer settings or turn on Search the web.";
 let token;
 let capabilities = {};
 let pending = false;
@@ -396,10 +397,7 @@ function applySettings() {
   if (ready) byId("connection").textContent = online ? "Online API" : "Local";
   const retrieval = byId("retrieval");
   const web = byId("web-enabled").checked;
-  const allowsOff = mode !== "sources" || web;
   byId("web-options").hidden = !web;
-  retrieval.querySelector('[value="off"]').disabled = !allowsOff;
-  if (!allowsOff && retrieval.value === "off") retrieval.value = "keyword";
   const off = retrieval.value === "off";
   byId("local-choice").hidden = !local;
   byId("online-choice").hidden = !online;
@@ -435,7 +433,7 @@ function applySettings() {
     keyword: "Match specific words and provision numbers.",
     semantic: "Rank passages by meaning using the local embedding model.",
     hybrid: "Combine keyword and semantic rankings.",
-    off: "No indexed passages are consulted for this answer.",
+    off: mode === "sources" && !web ? sourceSearchHint : "No indexed passages are consulted for this answer.",
   }[retrieval.value];
 }
 
@@ -811,7 +809,7 @@ async function refreshProfileSession() {
   byId("web-query").value = "";
   byId("web-enabled").checked = false;
   byId("mode").value = "sources";
-  byId("retrieval").value = "keyword";
+  byId("retrieval").value = "off";
   await start(false);
   await showHistory();
 }
@@ -989,6 +987,32 @@ for (const suggestion of all("[data-example]")) {
   });
 }
 
+function watchModelLoading() {
+  const controller = new AbortController();
+  const status = byId("workspace-status");
+  let timer;
+  let wasLoading = false;
+  async function check() {
+    try {
+      const { loading } = await api("/api/model-loading", { signal: controller.signal });
+      if (controller.signal.aborted || loading === wasLoading) return;
+      wasLoading = loading;
+      status.classList.toggle("model-loading", loading);
+      setStatus(loading ? "Loading local model…" : "Generating locally…");
+    } catch {
+      // The answer request handles errors reported to the user.
+    } finally {
+      if (!controller.signal.aborted) timer = setTimeout(check, 400);
+    }
+  }
+  timer = setTimeout(check, 200);
+  return () => {
+    controller.abort();
+    clearTimeout(timer);
+    status.classList.remove("model-loading");
+  };
+}
+
 byId("composer").addEventListener("submit", (event) => {
   event.preventDefault();
   run(async () => {
@@ -996,14 +1020,19 @@ byId("composer").addEventListener("submit", (event) => {
     const query = field.value.trim();
     if (!query) return;
     const options = settings();
+    if (options.mode === "sources" && options.retrieval === "off" && !options.web_search) {
+      setStatus(sourceSearchHint);
+      return;
+    }
     const model = options.online?.model || (options.local_model ? byId("local-select").selectedOptions[0]?.textContent : "");
-    const working = { local: "Generating locally…", online: "Waiting for provider…", sources: "Searching local sources…" };
+    const working = { local: "Preparing local answer…", online: "Waiting for provider…", sources: "Searching local sources…" };
     setStatus(options.web_search ? "Searching the web…" : working[options.mode]);
+    const stopWatching = options.mode === "local" ? watchModelLoading() : null;
     const result = await api("/api/answer", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query, ...options }),
-    });
+    }).finally(() => stopWatching?.());
     setChatTopic(query);
     byId("welcome").hidden = true;
     byId("messages").hidden = false;

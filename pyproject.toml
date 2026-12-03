@@ -31,7 +31,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-legacy = ["gradio>=6.33,<7"]
 models = ["torch>=2.5", "transformers>=4.40,<6", "accelerate>=1,<2"]
 retrieval = ["sentence-transformers>=3,<7"]
 training = ["torch>=2.5", "transformers>=4.56,<6", "accelerate>=1,<2", "peft>=0.17,<1"]

@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
 from threading import Event
@@ -242,6 +243,42 @@ def test_retrieval_off_produces_no_sources_with_configured_model(tmp_path, monke
         assert "&lt;mark&gt;literal text&lt;/mark&gt;" in result["answer_html"]
         assert '<a href="https://example.test/draft">' in result["answer_html"]
         assert result["sources"] == []
+
+
+@pytest.mark.parametrize("load_fails", [False, True])
+def test_model_loading_status_is_scoped_and_cleared(tmp_path, monkeypatch, load_fails):
+    loading = Event()
+    finish = Event()
+
+    class Model:
+        def generate(self, prompt, **kwargs):
+            return "A local model answer."
+
+    def load_model(_config):
+        loading.set()
+        assert finish.wait(5)
+        if load_fails:
+            raise RuntimeError("Model failed to load")
+        return Model()
+
+    monkeypatch.setattr("app.web.load_llm", load_model)
+    config = make_client(tmp_path, answer_mode="model")
+    with TestClient(build_web_app(config), base_url="http://127.0.0.1") as client, ThreadPoolExecutor() as worker:
+        first, second = session(client), session(client)
+        status = "/api/model-loading"
+        assert client.get(status).status_code == 401
+        assert client.get(status, headers=first).json() == {"loading": False}
+        answer = worker.submit(client.post, "/api/answer", headers=first, json={
+            "query": "Explain this", "mode": "local", "retrieval": "off",
+        })
+        try:
+            assert loading.wait(5)
+            assert client.get(status, headers=first).json() == {"loading": True}
+            assert client.get(status, headers=second).json() == {"loading": False}
+        finally:
+            finish.set()
+        assert answer.result(timeout=5).status_code == (503 if load_fails else 200)
+        assert client.get(status, headers=first).json() == {"loading": False}
 
 
 def test_semantic_cache_reuses_vectors_and_invalidates_changed_text(tmp_path):

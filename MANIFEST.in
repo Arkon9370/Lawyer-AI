@@ -1,4 +1,4 @@
-include requirements.txt requirements-local.txt
+include requirements.txt
 include configs/default.yaml
 include data/source_inventory.csv data/acquired_sources.json data/model_snapshots.json
 include data/legal/normalization_report.json data/legal/sample_corpus.json data/legal/reviewed_provisions.json

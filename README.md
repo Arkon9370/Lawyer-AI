@@ -26,21 +26,31 @@ Use Python 3.12 in a `uv` virtual environment. Run these commands from the proje
 
 ```text
 uv venv --python 3.12 .venv
-uv pip install -r requirements-local.txt
+uv pip install -r requirements.txt
 uv run --no-project python serve.py
 ```
 
 Open <http://127.0.0.1:7860>. Use `serve.py --port 7861` if port 7860 is occupied. Press Ctrl+C in the server terminal to stop the app. If the environment is already activated, run `python serve.py` directly.
 
-The workspace opens in source search mode. Use **Answer settings** to choose the retrieval method and source scope, and select a result's source button to inspect the indexed passage. With the `legacy` extra installed, `lawyer-ai serve --legacy` opens the original Gradio interface.
+Use **Answer settings** to choose the answer mode, retrieval method, and source scope for your next question. On desktop, the panel stays below the header and scrolls independently of the conversation. On smaller screens, use the **Settings** button in the header to open the scrollable drawer. Select a result's source button to inspect the indexed passage.
 
 Source Search gives a short reviewed summary for selected statutory questions and focused excerpts for other matches. Model modes can draft an answer from retrieved material. A draft with an unmatched legal citation or a time limit absent from the sources gives way to the indexed excerpts. Web results appear separately. With retrieval off, model output has no indexed source check.
 
-The lightweight install runs without a GPU, PyTorch, or model downloads. Use `requirements.txt` instead if you want the full development dependencies, including hardware-dependent ML packages. Scanned PDFs and images need the [Tesseract executable](https://tesseract-ocr.github.io/tessdoc/Installation.html) on your PATH. Run `tesseract --version` to check it.
+The base install supports keyword search without a GPU, PyTorch, or model downloads. `requirements.txt` installs the project from the checkout using the dependencies in `pyproject.toml`. Install optional features as needed.
+
+| Feature | Install from the project directory |
+| --- | --- |
+| Local Transformers inference | `uv pip install ".[models]"` |
+| Custom embeddings and reranking | `uv pip install ".[retrieval]"` |
+| LoRA fine-tuning | `uv pip install ".[training]"` |
+| GGUF inference with the default CPU build | `uv pip install ".[gguf]"` |
+| Tests | `uv pip install ".[test]"` |
+
+Scanned PDFs and images need the Tesseract executable on your PATH. Run `tesseract --version` to check it. [Tesseract installation guide](https://tesseract-ocr.github.io/tessdoc/Installation.html)
 
 ## Load sources
 
-You can upload a document and search it immediately. Try a question such as “What is the termination notice period in my document?” Browser uploads and conversation context belong to the current session. Refreshing the page starts a fresh session.
+You can upload a document and search it in the same session. Retrieval starts **Off**. Select **Keyword search** under **Retrieval (RAG)**, then try “What is the termination notice period in my document?” Browser uploads and conversation context belong to the current session. Refreshing the page starts a fresh session.
 
 To enable legal search, ingest one or more UTF-8 JSON files containing legal records, then start or restart the server. Each record needs a stable `document_id` and `text`. Include `title`, `section`, `subsection`, `clause`, jurisdiction, effective dates, status, and the official `source_url` as applicable. See the [sample format](data/legal/sample_corpus.json).
 
@@ -99,7 +109,7 @@ Save a YAML file such as `local.yaml` in the project directory. Pass `--config l
 Install the [PyTorch build for your system](https://pytorch.org/get-started/locally/) in the same virtual environment, then install the model runtime.
 
 ```text
-uv pip install transformers accelerate
+uv pip install ".[models]"
 ```
 
 ```yaml
@@ -156,12 +166,12 @@ Turn on **Search the web** in **Answer settings** and enter a LangSearch API key
 
 The server binds to loopback. Open **History** to create a local profile or sign in. Signed-in chats are saved to SQLite under the configured `conversations_dir` and remain available after a server restart. **New research** starts a fresh chat and keeps earlier chats in History. A guest chat lasts for the current browser session.
 
-Saved chats include the questions, answers, and cited excerpts. API keys stay out of history. The database uses local filesystem permissions. Attachments themselves are extracted in temporary storage and searchable only in the current workspace; signed-in users need to reattach files after switching chats or reloading. The legacy Gradio interface has its own temporary file cache.
+Saved chats include the questions, answers, and cited excerpts. API keys stay out of history. The database uses local filesystem permissions. Attachments themselves are extracted in temporary storage and searchable only in the current workspace; signed-in users need to reattach files after switching chats or reloading.
 
 Run the tests and the sample retrieval benchmark with these commands.
 
 ```text
-uv pip install pytest
+uv pip install ".[test]"
 uv run --no-project python -m pytest -q
 uv run --no-project python evaluate.py
 ```

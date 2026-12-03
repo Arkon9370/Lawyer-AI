@@ -96,6 +96,7 @@ class Workspace:
     documents: dict[str, dict] = field(default_factory=dict)
     memories: dict[str, ConversationMemory] = field(default_factory=dict)
     dense_index: HybridIndex | None = None
+    loading_model: bool = False
     last_seen: float = field(default_factory=monotonic)
     lock: Lock = field(default_factory=Lock)
 
@@ -226,6 +227,11 @@ def build_web_app(cfg: AppConfig) -> FastAPI:
         ):
             raise HTTPException(401, "This profile session expired. Reload to sign in again.")
         return session
+
+    @app.get("/api/model-loading")
+    def model_loading(session: Workspace = Depends(get_workspace)):
+        # The answer request holds the workspace lock while the model loads.
+        return {"loading": session.loading_model}
 
     def set_login(request: Request, response: Response, profile: dict):
         login = history.sign_in(profile["id"], request.cookies.get(PROFILE_COOKIE))
@@ -551,15 +557,19 @@ def build_web_app(cfg: AppConfig) -> FastAPI:
         def local_generator():
             nonlocal llm, loaded_model_id
             if llm is None or loaded_model_id != local_id:
-                if llm is not None:
-                    llm = None
-                    loaded_model_id = None
-                    gc.collect()
-                    torch = sys.modules.get("torch")
-                    if torch is not None and torch.cuda.is_available():
-                        torch.cuda.empty_cache()
-                llm = load_llm(adapter_config or catalog.config_for(local_id))
-                loaded_model_id = local_id
+                session.loading_model = True
+                try:
+                    if llm is not None:
+                        llm = None
+                        loaded_model_id = None
+                        gc.collect()
+                        torch = sys.modules.get("torch")
+                        if torch is not None and torch.cuda.is_available():
+                            torch.cuda.empty_cache()
+                    llm = load_llm(adapter_config or catalog.config_for(local_id))
+                    loaded_model_id = local_id
+                finally:
+                    session.loading_model = False
             return llm
 
         uses_models = selected_model or dense or (retrieval_on and question.reranker)

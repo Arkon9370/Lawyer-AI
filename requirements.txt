@@ -1,12 +1,2 @@
-# Full development environment with optional model and training dependencies
--r requirements-local.txt
-sentence-transformers>=3.0
-faiss-cpu
-torch
-transformers>=4.40
-peft
-bitsandbytes
-accelerate
-trl
-datasets
-pytest
+# Install from the repository root. Dependencies and optional extras are in pyproject.toml.
+.
