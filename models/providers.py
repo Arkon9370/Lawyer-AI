@@ -113,11 +113,12 @@ class CloudLLM(LocalLLM):
             raise ProviderError("Enter a valid text model ID.", 422)
         self.config = config
 
-    def generate(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float) -> str:
+    def generate(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float, *, system: str | None = None) -> str:
         config = self.config
         if config.provider == "openai":
             response = _request(config, "/responses", body={
                 "model": config.model, "input": prompt, "max_output_tokens": max_new_tokens, "store": False,
+                **({"instructions": system} if system else {}),
             })
             parts = [
                 item.get("text", "")
@@ -130,12 +131,14 @@ class CloudLLM(LocalLLM):
             response = _request(config, "/messages", body={
                 "model": config.model, "messages": [{"role": "user", "content": prompt}],
                 "max_tokens": max_new_tokens, "temperature": temperature,
+                **({"system": system} if system else {}),
             })
             parts = [item.get("text", "") for item in response.get("content", []) if item.get("type") == "text"]
         else:
             response = _request(config, f"/models/{config.model}:generateContent", body={
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
                 "generationConfig": {"maxOutputTokens": max_new_tokens, "temperature": temperature},
+                **({"systemInstruction": {"parts": [{"text": system}]}} if system else {}),
             })
             candidates = response.get("candidates") or []
             parts = [
@@ -149,5 +152,5 @@ class CloudLLM(LocalLLM):
             )
         return answer
 
-    def stream(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float):
-        yield self.generate(prompt, max_new_tokens, temperature, top_p)
+    def stream(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float, *, system: str | None = None):
+        yield self.generate(prompt, max_new_tokens, temperature, top_p, system=system)

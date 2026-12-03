@@ -120,11 +120,26 @@ class CaseState(BaseModel):
     turns_since_summary: int = 0
 
 
+class WebHit(BaseModel):
+    title: str
+    url: str
+    snippet: str
+
+
+class WebSearchResult(BaseModel):
+    hits: list[WebHit] = Field(default_factory=list)
+    error: str | None = None
+
+
 class AnswerResult(BaseModel):
     answer: str
+    answer_html: str | None = None
+    answer_kind: str | None = None
+    conversation_id: str | None = None
     citations: list[Citation] = Field(default_factory=list)
     sources: list[Chunk] = Field(default_factory=list)
     abstained: bool = False
     clarification_needed: Optional[str] = None
     query_category: Optional[QueryCategory] = None
     retrieval_confidence: float = 0.0
+    web_search: WebSearchResult | None = None

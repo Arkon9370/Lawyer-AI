@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from rank_bm25 import BM25Okapi
@@ -21,14 +21,24 @@ logger = logging.getLogger(__name__)
 
 
 _STOP_WORDS = set(
-    "a an and are as at be by can could does for from how i in is it me my of on or our "
+    "a an and are as at be by can could do does for from how i in is it me my of on or our "
     "please section article should tell that the this to was what when where which who will with you".split()
+)
+_LEXICAL_ALIASES = {
+    "renter": "tenant", "renters": "tenant", "tenants": "tenant",
+    "refundable": "refund", "refunded": "refund", "refunding": "refund", "refunds": "refund",
+    "drive": "driving", "drives": "driving", "vehicles": "vehicle",
+    "evade": "evasion", "evading": "evasion",
+}
+_LEGAL_QUERY_FILLER = set(
+    "india indian law laws legal legally rule rules explain regarding about provision provisions "
+    "available does could should relevant under called using".split()
 )
 
 
 def _tokenize(text: str) -> list[str]:
     return [
-        (word.lstrip("0") or "0") if word.isascii() and word.isdecimal() else word
+        (word.lstrip("0") or "0") if word.isascii() and word.isdecimal() else _LEXICAL_ALIASES.get(word, word)
         for word in re.findall(r"[^\W_]+", text.casefold())
         if word not in _STOP_WORDS
     ]
@@ -40,6 +50,26 @@ def _search_text(chunk: Chunk) -> str:
             chunk.text, chunk.title, chunk.document_id.replace("_", " "), chunk.section
         ) if value
     )
+
+
+def legal_query_terms(query: str) -> set[str]:
+    return set(_tokenize(query)) - _LEGAL_QUERY_FILLER
+
+
+def supports_legal_query(terms: set[str], result: RetrievedChunk) -> bool:
+    if not terms:
+        return False
+    if result.dense_score >= 0.72:
+        return True
+    required = max(min(2, len(terms)), (len(terms) + 1) // 2)
+    locations = {}
+    # Distant mentions within a long provision can refer to separate issues.
+    for position, term in enumerate(_tokenize(_search_text(result.chunk))):
+        if term in terms:
+            locations[term] = position
+            if sum(position - prior < 40 for prior in locations.values()) >= required:
+                return True
+    return False
 
 
 @dataclass
@@ -54,6 +84,15 @@ class HybridIndex:
     _bm25: BM25Okapi | None = None
     _dense_vectors: np.ndarray | None = None
     _embedder = None
+
+    def with_embeddings(self, model_name: str, embedder=None, *, vectors=None) -> HybridIndex:
+        index = replace(self, embedding_model_name=model_name, _dense_vectors=vectors)
+        index._embedder = embedder
+        if vectors is None and self.chunks:
+            index._dense_vectors = index._get_embedder().encode(
+                [chunk.text for chunk in self.chunks], normalize_embeddings=True,
+            )
+        return index
 
     def _get_embedder(self):
         if self._embedder is None:

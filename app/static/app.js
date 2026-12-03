@@ -10,6 +10,36 @@ let ready = false;
 let inventory;
 let modelPoll;
 let catalogRefresh;
+let semanticPoll;
+let activePage = "chat";
+let chatTopic = "";
+let profile = null;
+let trainingPoll;
+let trainingBusy = false;
+let trainingOwner;
+let hubSelection;
+
+function applyTheme(dark) {
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  byId("theme-toggle").setAttribute("aria-checked", String(dark));
+}
+
+let savedTheme;
+try {
+  savedTheme = localStorage.getItem("lawyer-ai-theme");
+} catch {
+  // The toggle still works when browser storage is unavailable.
+}
+applyTheme(savedTheme === "dark" || (!savedTheme && matchMedia("(prefers-color-scheme: dark)").matches));
+byId("theme-toggle").addEventListener("click", () => {
+  const dark = document.documentElement.dataset.theme !== "dark";
+  applyTheme(dark);
+  try {
+    localStorage.setItem("lawyer-ai-theme", dark ? "dark" : "light");
+  } catch {
+    // The current tab retains the selected theme.
+  }
+});
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -27,12 +57,13 @@ function setStatus(message) {
 }
 
 async function api(path, options = {}) {
+  const workspace = token;
   const headers = new Headers(options.headers);
-  if (token) headers.set("X-Workspace", token);
+  if (workspace) headers.set("X-Workspace", workspace);
   const response = await fetch(path, { ...options, headers, cache: "no-store" });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
-    if (response.status === 401) {
+    if (response.status === 401 && token === workspace && path !== "/api/login") {
       ready = false;
       byId("connection").textContent = "Session expired";
     }
@@ -62,7 +93,28 @@ async function run(task) {
   }
 }
 
+function updateHeader() {
+  const chatting = activePage === "chat";
+  const label = chatting ? chatTopic || "New research" :
+    nav.find((tab) => tab.dataset.page === activePage).textContent.trim();
+  byId("header-section").textContent = chatting ? "Research" : "Workspace";
+  const title = byId("breadcrumb");
+  title.textContent = label;
+  title.title = label;
+}
+
+function setChatTopic(query) {
+  const text = query.trim().replace(/\s+/g, " ");
+  const followUp = /^(and |what about (that|it|this)\b|why\??$|(?:can you )?(explain|expand on|elaborate on) (it|that|this)\b)/i;
+  if (!chatTopic || !followUp.test(text)) {
+    const words = text.replace(/[?.!]+$/, "").split(" ");
+    chatTopic = words.slice(0, 12).join(" ") + (words.length > 12 ? "…" : "");
+    if (activePage === "chat") updateHeader();
+  }
+}
+
 function showPage(page) {
+  activePage = page;
   for (const tab of nav) {
     const active = tab.dataset.page === page;
     tab.classList.toggle("active", active);
@@ -70,7 +122,7 @@ function showPage(page) {
     else tab.removeAttribute("aria-current");
     byId(tab.dataset.page).hidden = !active;
   }
-  byId("breadcrumb").textContent = nav.find((tab) => tab.dataset.page === page).textContent.trim();
+  updateHeader();
 }
 
 function showCollection(id) {
@@ -142,7 +194,7 @@ function renderUploads(records) {
   uploads.replaceChildren(...records.map((record) => {
     const size = `${Math.max(1, Math.ceil(record.size / 1024))} KiB`;
     const ocr = record.ocr_pages.length ? ` · OCR pages ${record.ocr_pages.join(", ")}` : "";
-    return objectRow(record.name, `${size} · ${record.chunks} indexed passages${ocr}`);
+    return objectRow(record.name, `${size} · ${record.chunks} indexed passages · ${record.chunk_words} words, ${record.chunk_overlap} overlap${ocr}`);
   }));
 }
 
@@ -169,6 +221,172 @@ async function renderAudit() {
   }
 }
 
+function selectTrainingDataset(identifier) {
+  byId("training-dataset").value = identifier;
+  byId("training-dataset").focus();
+}
+
+function showDatasets(records, remote = false) {
+  const list = byId("dataset-results");
+  list.replaceChildren();
+  byId("hub-import").hidden = true;
+  if (!records.length) list.append(element("p", "No datasets match this search.", "info"));
+  for (const dataset of records) {
+    const note = [dataset.origin, dataset.license, dataset.rows && `${dataset.rows} rows`].filter(Boolean);
+    const row = objectRow(dataset.title, note.join(" · "));
+    const card = sourceLink(dataset.url, "Dataset card");
+    if (card) row.append(card);
+    if (dataset.status === "hold") {
+      row.append(element("span", "Audit hold", "tag caution"));
+    } else if (!remote) {
+      row.append(button("Select dataset", () => selectTrainingDataset(dataset.id)));
+    } else {
+      row.append(button("Choose a file", () => trainingAction(async () => {
+        const data = await trainingPost("/api/training/hub/files", { repo: dataset.id });
+        if (!data.files.length) throw Error("This dataset has no eligible JSONL files up to 32 MiB.");
+        hubSelection = { repo: dataset.id, revision: data.revision };
+        byId("hub-dataset-name").textContent = [dataset.title, data.license].filter(Boolean).join(" · ");
+        byId("hub-file").replaceChildren(...data.files.map(file => new Option(`${file.name} · ${size(file.bytes)}`, file.name)));
+        byId("hub-reviewed").checked = false;
+        byId("hub-import").hidden = false;
+      })));
+    }
+    list.append(row);
+  }
+}
+
+function showTrainingJobs(jobs) {
+  const list = byId("training-jobs");
+  list.replaceChildren();
+  if (!jobs.length) list.append(element("p", "No training jobs yet.", "info"));
+  const final = new Set(["completed", "failed", "cancelled", "interrupted"]);
+  for (const job of jobs) {
+    const progress = job.steps ? ` · ${job.step}/${job.steps} steps` : "";
+    const row = objectRow(job.dataset.title, `${job.options.model} · ${job.phase}${progress}${job.device ? ` · ${job.device.toUpperCase()}` : ""}`);
+    if (job.error) row.append(element("small", job.error));
+    if (!final.has(job.phase)) {
+      row.append(button("Cancel training", () => trainingAction(async () => {
+        await trainingPost(`/api/training/jobs/${job.id}/cancel`, {});
+      })));
+    }
+    if (job.metrics) {
+      const metrics = job.metrics;
+      row.append(element("small", `Held-out loss ${metrics.evaluation_loss_before} → ${metrics.evaluation_loss_after} · ${metrics.training_rows} train / ${metrics.evaluation_rows} evaluation rows${metrics.skipped_overlength ? ` · ${metrics.skipped_overlength} too long` : ""}`));
+      row.append(button("Use in Chat", () => trainingAction(async () => {
+        await refreshModels();
+        const picker = byId("local-select");
+        const identifier = `adapter-${job.id}`;
+        if (![...picker.options].some(option => option.value === identifier)) throw Error("The adapter's base model is unavailable.");
+        byId("mode").value = "local";
+        picker.value = identifier;
+        applySettings();
+        showPage("chat");
+      }), "primary"));
+    }
+    list.append(row);
+  }
+  return jobs.some(job => !final.has(job.phase));
+}
+
+function trainingPost(path, payload) {
+  return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+}
+
+async function trainingAction(task) {
+  if (trainingBusy || !ready || !profile) return;
+  trainingBusy = true;
+  byId("training-status").textContent = "Working…";
+  try {
+    await task();
+    byId("training-status").textContent = "";
+  } catch (error) {
+    byId("training-status").textContent = error.message;
+  } finally {
+    trainingBusy = false;
+  }
+}
+
+async function refreshTraining(showLibrary = false) {
+  clearTimeout(trainingPoll);
+  const owner = profile;
+  byId("training-sign-in").hidden = !!owner;
+  byId("training-workspace").hidden = !owner;
+  if (!owner || !ready) return;
+  try {
+    const data = await api("/api/training");
+    if (profile !== owner) return;
+    if (showLibrary || trainingOwner !== owner) showDatasets(data.datasets);
+    trainingOwner = owner;
+    const dataset = byId("training-dataset"), current = dataset.value;
+    dataset.replaceChildren(...data.datasets.filter(item => item.status === "ready").map(item => new Option(item.title, item.id)));
+    if ([...dataset.options].some(option => option.value === current)) dataset.value = current;
+    const model = byId("training-model"), currentModel = model.value;
+    model.replaceChildren(...data.models.map(item => {
+      const option = new Option(item.label + (item.installed ? "" : " · download in Models"), item.id);
+      option.disabled = !item.installed;
+      return option;
+    }));
+    if ([...model.options].some(option => option.value === currentModel && !option.disabled)) model.value = currentModel;
+    const active = showTrainingJobs(data.jobs);
+    byId("training-runtime").textContent = data.runtime ?
+      "Training uses a held-out split. Loss measures fit on those examples." :
+      "Install the optional training dependencies to start a job.";
+    byId("training-form").querySelector("button").disabled = !data.runtime || active || !model.value;
+    if (active && !byId("training").hidden) trainingPoll = setTimeout(refreshTraining, 1500);
+  } catch (error) {
+    if (profile === owner) byId("training-status").textContent = error.message;
+  }
+}
+
+byId("training-sign-in").addEventListener("click", () => {
+  showPage("history");
+  showHistory();
+});
+byId("dataset-search").addEventListener("submit", event => {
+  event.preventDefault();
+  trainingAction(async () => {
+    const query = byId("dataset-query").value.trim();
+    const hub = event.submitter?.value === "hub";
+    if (hub && query.length < 2) throw Error("Enter a dataset name or topic for Hugging Face search.");
+    const path = hub ? "/api/training/hub" : "/api/training/datasets";
+    showDatasets((await api(`${path}?q=${encodeURIComponent(query)}`)).datasets, hub);
+  });
+});
+byId("hub-import").addEventListener("submit", event => {
+  event.preventDefault();
+  trainingAction(async () => {
+    const item = await trainingPost("/api/training/hub/import", {
+      ...hubSelection, filename: byId("hub-file").value, reviewed: byId("hub-reviewed").checked,
+    });
+    await refreshTraining(true);
+    selectTrainingDataset(item.id);
+  });
+});
+byId("local-dataset-import").addEventListener("submit", event => {
+  event.preventDefault();
+  trainingAction(async () => {
+    const body = new FormData();
+    body.append("upload", byId("dataset-upload").files[0]);
+    body.append("reviewed", byId("dataset-reviewed").checked);
+    const item = await api("/api/training/datasets", { method: "POST", body });
+    event.target.reset();
+    await refreshTraining(true);
+    selectTrainingDataset(item.id);
+  });
+});
+byId("training-form").addEventListener("submit", event => {
+  event.preventDefault();
+  trainingAction(async () => {
+    await trainingPost("/api/training/jobs", {
+      dataset: byId("training-dataset").value, model: byId("training-model").value,
+      device: byId("training-device").value, epochs: byId("training-epochs").valueAsNumber,
+      max_steps: byId("training-steps").valueAsNumber, sequence_length: byId("training-length").valueAsNumber,
+      learning_rate: byId("training-rate").valueAsNumber,
+    });
+    await refreshTraining();
+  });
+});
+
 function applySettings() {
   const mode = byId("mode").value;
   const local = mode === "local";
@@ -177,15 +395,18 @@ function applySettings() {
   const sharing = online && byId("share-uploads").checked;
   if (ready) byId("connection").textContent = online ? "Online API" : "Local";
   const retrieval = byId("retrieval");
-  retrieval.querySelector('[value="off"]').disabled = mode === "sources";
-  if (mode === "sources" && retrieval.value === "off") retrieval.value = "keyword";
+  const web = byId("web-enabled").checked;
+  const allowsOff = mode !== "sources" || web;
+  byId("web-options").hidden = !web;
+  retrieval.querySelector('[value="off"]').disabled = !allowsOff;
+  if (!allowsOff && retrieval.value === "off") retrieval.value = "keyword";
   const off = retrieval.value === "off";
   byId("local-choice").hidden = !local;
   byId("online-choice").hidden = !online;
   byId("mode-help").textContent = {
     local: "Draft answers with a model on this device.",
     online: "Send your question to the selected provider. API charges may apply.",
-    sources: "Find and display matching passages.",
+    sources: "Get reviewed summaries where available and read the supporting passages.",
   }[mode];
   byId("temperature").disabled = mode === "sources" || (online && provider.value === "openai");
   byId("temperature").max = online && provider.value === "anthropic" ? 1 : 2;
@@ -196,21 +417,65 @@ function applySettings() {
   const scope = byId("sources");
   for (const option of scope.options) option.disabled = online && !sharing && option.value !== "legal";
   if (scope.selectedOptions[0].disabled) scope.value = "legal";
-  for (const id of ["sources", "passages", "reranker"]) byId(id).disabled = off;
+  for (const id of ["sources", "passages", "reranker", "min-confidence"]) byId(id).disabled = off;
+  byId("keyword-candidates").disabled = !["keyword", "hybrid"].includes(retrieval.value);
+  byId("semantic-candidates").disabled = !["semantic", "hybrid"].includes(retrieval.value);
   byId("legal-editions").disabled = off || scope.value === "uploads";
   byId("privacy-title").textContent = online ? `${provider.textContent} selected` : "Local workspace";
   byId("privacy-detail").textContent = sharing && !off && scope.value !== "legal" ? "Uploaded excerpts may be shared" : "Upload sharing is off";
-  byId("privacy-note").textContent = online ?
+  const privacyNote = online ?
     off ? "Your prompt goes to the provider. Retrieval is off." :
       sharing && scope.value !== "legal" ? "Your prompt and retrieved excerpts can go to the provider." :
         "Your prompt and any retrieved legal library excerpts go to the provider. Your uploads stay local." :
     "Queries and files stay on this device in local modes.";
+  byId("privacy-note").textContent = web ?
+    (online ? privacyNote + " " : "") + "LangSearch receives the web search terms, or your question if the terms are blank. Uploaded files stay out of the web search." :
+    privacyNote;
   byId("retrieval-help").textContent = {
-    keyword: capabilities.semantic ? "Match specific words and provision numbers." : "Configure a local embedding model to enable semantic and hybrid search.",
-    semantic: "Rank passages by meaning using the configured embedding model.",
+    keyword: "Match specific words and provision numbers.",
+    semantic: "Rank passages by meaning using the local embedding model.",
     hybrid: "Combine keyword and semantic rankings.",
     off: "No indexed passages are consulted for this answer.",
   }[retrieval.value];
+}
+
+function renderSemantic({ phase, label, download_mb: downloadSize, device, completed, total, cache_hit: cacheHit }) {
+  clearTimeout(semanticPoll);
+  const button = byId("enable-semantic");
+  const status = byId("semantic-status");
+  const active = phase === "ready";
+  const working = phase === "loading" || phase === "indexing";
+  const methods = byId("retrieval");
+  for (const method of ["semantic", "hybrid"]) {
+    methods.querySelector(`[value="${method}"]`).disabled = !active;
+  }
+  button.hidden = active || working;
+  button.disabled = false;
+  button.textContent = phase === "failed" ? "Retry semantic setup" : "Enable semantic search";
+  status.hidden = false;
+  status.textContent = {
+    available: `${label} enables semantic and hybrid search. First use downloads about ${downloadSize} MB. Searches run locally.`,
+    loading: `Preparing ${label}…`,
+    indexing: `Indexing the legal library${device ? ` on ${device}` : ""} · ${completed ?? 0} of ${total ?? 0} passages`,
+    ready: `Local embeddings ready · ${label}${device ? ` · ${device}` : ""}${cacheHit ? " · restored from cache" : ""}`,
+    failed: "Setup failed. Check your internet connection and storage, then try again.",
+  }[phase];
+  if (working) semanticPoll = setTimeout(() => refreshSemantic(), 1500);
+}
+
+async function refreshSemantic(method = "GET") {
+  const button = byId("enable-semantic");
+  button.disabled = true;
+  try {
+    renderSemantic(await api("/api/retrieval/semantic", { method }));
+  } catch (error) {
+    const status = byId("semantic-status");
+    status.hidden = false;
+    status.textContent = error.message;
+    button.hidden = !ready;
+    button.disabled = !ready;
+    button.textContent = "Retry semantic setup";
+  }
 }
 
 function size(bytes) {
@@ -226,7 +491,8 @@ function renderModels() {
   const installed = models.filter((model) => model.installed && model.usable);
   byId("local-select").replaceChildren(new Option("Choose a model", ""));
   for (const model of installed) byId("local-select").add(new Option(model.label, model.id));
-  byId("local-select").value = installed.some((model) => model.id === active) ? active : installed[0]?.id || "";
+  byId("local-select").value = installed.some((model) => model.id === active) ? active :
+    inventory.preferred_model || installed[0]?.id || "";
   const gpu = hardware.gpus[0];
   const cpu = `${hardware.platform} · ${hardware.architecture} · ${hardware.cpu_count ?? "?"} logical cores`;
   const ram = `${size(hardware.ram_available)} free / ${size(hardware.ram_total)} RAM · ${size(hardware.disk_free)} free storage`;
@@ -284,7 +550,12 @@ async function refreshModels() {
   clearTimeout(modelPoll);
   catalogRefresh = (async () => {
     try {
+      const initialCatalog = !inventory;
       inventory = await api("/api/models");
+      if (initialCatalog && inventory.preferred_model && byId("mode").value === "sources") {
+        byId("mode").value = "local";
+        applySettings();
+      }
       byId("model-status").textContent = "";
       renderModels();
       if (inventory.models.some((model) => model.job?.state === "running")) {
@@ -378,7 +649,27 @@ function showPassage(source) {
   }
   const original = sourceLink(source.source_url);
   if (original) info.push(original);
-  showDetail(sourceName(source), ...info, element("blockquote", source.text, "passage"));
+  const passageTag = source.source?.startsWith("Reviewed summary") ? "p" : "blockquote";
+  showDetail(sourceName(source), ...info, element(passageTag, source.text, "passage"));
+}
+
+function renderWebResults(reply, { hits, error }) {
+  const section = element("section", "", "web-results");
+  section.append(element("h3", "Web results · LangSearch"));
+  if (error || !hits.length) {
+    section.append(element("p", error || "No matching web links.", "help"));
+  } else {
+    for (const hit of hits) {
+      const link = sourceLink(hit.url, hit.title);
+      if (!link) continue;
+      link.className = "web-link";
+      const result = element("div", "", "web-result");
+      result.append(link, element("small", new URL(hit.url).hostname));
+      if (hit.snippet) result.append(element("p", hit.snippet));
+      section.append(result);
+    }
+  }
+  reply.append(section);
 }
 
 function addMessage(text, author) {
@@ -387,16 +678,168 @@ function addMessage(text, author) {
   return node;
 }
 
-function settings() {
-  const numeric = (id) => {
-    const field = byId(id);
-    if (!field.checkValidity() || !field.value) {
-      field.closest("details").open = true;
-      field.reportValidity();
-      throw Error("Review the highlighted advanced setting.");
+function renderReply(result, options, model) {
+  const reply = addMessage(result.answer_html ? "" : result.answer, "assistant");
+  if (result.answer_html) {
+    const formatted = element("div", "", "formatted-answer");
+    // The server disables raw HTML and images before rendering model Markdown.
+    formatted.innerHTML = result.answer_html;
+    for (const link of formatted.querySelectorAll("a")) {
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
     }
-    return Number(field.value);
-  };
+    reply.append(formatted);
+  }
+  const strategy = options.mode === "sources" && options.retrieval === "off" ? "Web search only" : {
+    keyword: "Keyword search", semantic: "Semantic search", hybrid: "Hybrid search", off: "Retrieval off",
+  }[options.retrieval];
+  const answerType = {
+    reviewed: "Reviewed legal summary", excerpts: "Indexed source excerpts",
+    draft: "Model draft", ungrounded: "Model draft without indexed sources", research_limit: "Library coverage",
+  }[result.answer_kind];
+  const caption = [answerType, result.answer_kind === "draft" || result.answer_kind === "ungrounded" || !answerType ? model : "",
+    result.answer_kind === "reviewed" || result.answer_kind === "research_limit" ? "" : strategy].filter(Boolean);
+  reply.append(element("p", caption.join(" · "), "fine left"));
+  if (result.sources.length) reply.append(element("p", "Sources", "reply-sources-label"));
+  for (const source of result.sources) {
+    const title = sourceName(source);
+    const demo = source.source?.toLowerCase().includes("sample_placeholder");
+    reply.append(button(demo ? `${title} · demo source` : title, () => showPassage(source), "secondary citation"));
+  }
+  for (const citation of new Set(result.citations.filter((item) => !item.verified).map((item) => item.label))) {
+    reply.append(element("p", `Unmatched model citation: ${citation}`, "help"));
+  }
+  if (result.web_search) renderWebResults(reply, result.web_search);
+}
+
+function profileStorage(conversation) {
+  if (!profile) return null;
+  const key = `lawyer-ai-active:${profile.name}`;
+  try {
+    if (conversation === undefined) return sessionStorage.getItem(key);
+    if (conversation) sessionStorage.setItem(key, conversation);
+    else sessionStorage.removeItem(key);
+  } catch {
+    // History is still available from the profile.
+  }
+  return null;
+}
+
+function rememberConversation(conversation) {
+  profileStorage(conversation);
+}
+
+function clearChat() {
+  chatTopic = "";
+  updateHeader();
+  byId("messages").replaceChildren();
+  byId("messages").hidden = true;
+  byId("welcome").hidden = false;
+  byId("question").value = "";
+  setStatus("");
+}
+
+async function openChat(identifier) {
+  const timeline = await api(`/api/history/${encodeURIComponent(identifier)}/open`, { method: "POST" });
+  clearChat();
+  showPage("chat");
+  renderUploads(timeline.documents);
+  chatTopic = timeline.title;
+  byId("welcome").hidden = timeline.turns.length > 0;
+  byId("messages").hidden = timeline.turns.length === 0;
+  for (const turn of timeline.turns) {
+    setChatTopic(turn.question);
+    addMessage(turn.question, "user");
+    renderReply(turn.reply, turn.reply, turn.reply.model);
+  }
+  rememberConversation(timeline.id);
+  scrollToLatest();
+}
+
+function updateProfile() {
+  byId("profile-form").hidden = Boolean(profile);
+  byId("sign-out").hidden = !profile;
+  byId("history-list").hidden = !profile;
+  byId("history-intro").textContent = profile ?
+    `Signed in as ${profile.name}. Your conversations are saved on this device.` :
+    "Sign in to save and reopen your conversations on this device.";
+}
+
+async function showHistory() {
+  const list = byId("history-list");
+  const owner = profile;
+  updateProfile();
+  list.replaceChildren();
+  if (!owner) return;
+  try {
+    const { conversations } = await api("/api/history");
+    if (profile !== owner) return;
+    if (!conversations.length) {
+      list.append(element("p", "Your saved chats will appear here after you send a question.", "info"));
+      return;
+    }
+    for (const conversation of conversations) {
+      const row = objectRow(conversation.title, new Date(conversation.updated * 1000).toLocaleString());
+      row.append(button("Open chat", () => run(async () => {
+        try {
+          await openChat(conversation.id);
+        } catch (error) {
+          byId("profile-status").textContent = error.message;
+        }
+      })));
+      list.append(row);
+    }
+  } catch (error) {
+    if (profile === owner) byId("profile-status").textContent = error.message;
+  }
+}
+
+async function refreshProfileSession() {
+  try {
+    localStorage.setItem("lawyer-ai-profile-change", crypto.randomUUID());
+  } catch {
+    // Server-side checks still protect saved conversations.
+  }
+  await api("/api/session", { method: "DELETE" });
+  token = undefined;
+  ready = false;
+  profile = null;
+  byId("history-list").replaceChildren();
+  clearChat();
+  resetProvider();
+  byId("web-key").value = "";
+  byId("web-query").value = "";
+  byId("web-enabled").checked = false;
+  byId("mode").value = "sources";
+  byId("retrieval").value = "keyword";
+  await start(false);
+  await showHistory();
+}
+
+function scrollToLatest() {
+  if (byId("chat").hidden) return;
+  const threadBottom = byId("chat-body").getBoundingClientRect().bottom;
+  const dockTop = byId("composer-dock").getBoundingClientRect().top;
+  window.scrollBy(0, Math.ceil(threadBottom - dockTop));
+}
+
+function numeric(id) {
+  const field = byId(id);
+  if (!field.checkValidity() || !field.value) {
+    openMobileSettings();
+    field.closest("details").open = true;
+    field.reportValidity();
+    throw Error("Review the highlighted advanced setting.");
+  }
+  return Number(field.value);
+}
+
+function updateOverlapLimit() {
+  const size = byId("chunk-words").valueAsNumber;
+  byId("chunk-overlap").max = Number.isFinite(size) && size >= 50 && size <= 1000 ? size - 1 : 999;
+}
+
+function settings() {
   const mode = byId("mode").value;
   const retrieval = byId("retrieval").value;
   const choice = {
@@ -406,6 +849,9 @@ function settings() {
     passages: retrieval === "off" ? capabilities.passages : numeric("passages"),
     reranker: retrieval !== "off" && byId("reranker").value === "on",
   };
+  if (retrieval !== "off") choice.min_confidence = numeric("min-confidence");
+  if (!byId("keyword-candidates").disabled) choice.keyword_candidates = numeric("keyword-candidates");
+  if (!byId("semantic-candidates").disabled) choice.semantic_candidates = numeric("semantic-candidates");
   if (mode === "local") {
     choice.local_model = byId("local-select").value;
     if (!choice.local_model) throw Error("Select an installed model or browse the local catalog.");
@@ -417,30 +863,78 @@ function settings() {
     if (!apiKey || !model) throw Error("Enter the provider API key and select a model.");
     choice.online = { provider: byId("provider").value, api_key: apiKey, model, share_uploads: byId("share-uploads").checked };
   }
+  if (byId("web-enabled").checked) {
+    const apiKey = byId("web-key").value.trim();
+    if (!apiKey && !capabilities.web_search_key_configured) {
+      openMobileSettings();
+      byId("web-key").focus();
+      throw Error("Enter a LangSearch API key in Answer settings.");
+    }
+    choice.web_search = { api_key: apiKey || null, query: byId("web-query").value.trim() || null };
+  }
   return choice;
 }
 
 for (const tab of nav) tab.addEventListener("click", () => {
   showPage(tab.dataset.page);
   if (tab.dataset.page === "models") refreshModels();
-  if (tab.dataset.page === "training") renderAudit();
+  if (tab.dataset.page === "training") {
+    renderAudit();
+    refreshTraining(true);
+  }
+  if (tab.dataset.page === "history") showHistory();
 });
 for (const tab of all("[data-collection]")) tab.addEventListener("click", () => showCollection(tab.dataset.collection));
 
 byId("new-chat").addEventListener("click", () => run(async () => {
   await api("/api/conversation", { method: "DELETE" });
+  rememberConversation(null);
+  clearChat();
+  if (profile) renderUploads([]);
   showPage("chat");
-  byId("messages").replaceChildren();
-  byId("messages").hidden = true;
-  byId("welcome").hidden = false;
-  byId("question").value = "";
-  setStatus("");
   byId("question").focus();
 }));
+byId("profile-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  run(async () => {
+    const status = byId("profile-status");
+    status.textContent = "";
+    const route = event.submitter?.value === "register" ? "/api/profiles" : "/api/login";
+    try {
+      await api(route, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: byId("profile-name").value, password: byId("profile-password").value }),
+      });
+      byId("profile-form").reset();
+      await refreshProfileSession();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      byId("profile-password").value = "";
+    }
+  });
+});
+byId("sign-out").addEventListener("click", () => run(async () => {
+  await api("/api/login", { method: "DELETE" });
+  await refreshProfileSession();
+}));
+function positionSettings() {
+  const settings = byId("settings");
+  if (settings.classList.contains("open")) {
+    settings.style.setProperty("--settings-top", `${document.querySelector(".topbar").getBoundingClientRect().bottom}px`);
+  }
+}
+
+window.addEventListener("scroll", positionSettings, { passive: true });
+window.addEventListener("resize", positionSettings);
 byId("settings-toggle").addEventListener("click", () => {
   const open = byId("settings").classList.toggle("open");
   byId("settings-toggle").setAttribute("aria-expanded", String(open));
-  if (open) byId("mode").focus();
+  if (open) {
+    positionSettings();
+    byId("mode").focus({ preventScroll: true });
+  }
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !byId("detail").open && byId("settings").classList.contains("open")) {
@@ -450,6 +944,9 @@ document.addEventListener("keydown", (event) => {
 });
 byId("mode").addEventListener("change", applySettings);
 byId("retrieval").addEventListener("change", applySettings);
+byId("web-enabled").addEventListener("change", applySettings);
+byId("chunk-words").addEventListener("input", updateOverlapLimit);
+byId("enable-semantic").addEventListener("click", () => refreshSemantic("POST"));
 byId("sources").addEventListener("change", applySettings);
 byId("share-uploads").addEventListener("change", applySettings);
 byId("provider").addEventListener("change", resetProvider);
@@ -501,33 +998,22 @@ byId("composer").addEventListener("submit", (event) => {
     const options = settings();
     const model = options.online?.model || (options.local_model ? byId("local-select").selectedOptions[0]?.textContent : "");
     const working = { local: "Generating locally…", online: "Waiting for provider…", sources: "Searching local sources…" };
-    setStatus(working[options.mode]);
+    setStatus(options.web_search ? "Searching the web…" : working[options.mode]);
     const result = await api("/api/answer", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query, ...options }),
     });
+    setChatTopic(query);
     byId("welcome").hidden = true;
     byId("messages").hidden = false;
     addMessage(query, "user");
-    const reply = addMessage(result.answer, "assistant");
-    const strategy = {
-      keyword: "Keyword search", semantic: "Semantic search", hybrid: "Hybrid search", off: "Retrieval off",
-    }[options.retrieval];
-    reply.append(element("p", (model ? `${model} · ` : "") + strategy + (options.retrieval !== "off" ?
-      ` · Retrieval score ${result.retrieval_confidence.toFixed(2)}` : " · No sources consulted"), "fine left"));
-    for (const source of result.sources) {
-      const title = sourceName(source);
-      const demo = source.source?.toLowerCase().includes("sample_placeholder");
-      reply.append(button(demo ? `${title} · demo source` : title, () => showPassage(source), "secondary citation"));
-    }
-    for (const citation of new Set(result.citations.filter((item) => !item.verified).map((item) => item.label))) {
-      reply.append(element("p", `Unmatched model citation: ${citation}`, "help"));
-    }
+    renderReply(result, options, model);
+    if (result.conversation_id) rememberConversation(result.conversation_id);
     if (field.value.trim() === query) field.value = "";
     setStatus("");
-    field.focus();
-    reply.scrollIntoView({ block: "nearest" });
+    if (!byId("chat").hidden) field.focus({ preventScroll: true });
+    scrollToLatest();
   });
 });
 byId("question").addEventListener("keydown", (event) => {
@@ -541,14 +1027,16 @@ byId("file-input").addEventListener("change", () => run(async () => {
   const input = byId("file-input");
   const files = [...input.files];
   input.value = "";
-  const words = byId("chunk-words");
-  if (!words.value || !words.checkValidity()) throw Error("Set a document chunk size between 50 and 1,000 in Advanced settings.");
+  updateOverlapLimit();
+  const words = numeric("chunk-words");
+  const overlap = numeric("chunk-overlap");
   const failures = [];
   for (const file of files) {
     setStatus(`Indexing ${file.name}…`);
     const data = new FormData();
     data.append("upload", file);
-    data.append("words", words.value);
+    data.append("words", words);
+    data.append("overlap", overlap);
     try {
       const response = await api("/api/documents", { method: "POST", body: data });
       renderUploads(response.documents);
@@ -560,12 +1048,14 @@ byId("file-input").addEventListener("change", () => run(async () => {
   setStatus(failures.length ? failures.join(" · ") : "Documents indexed for this workspace.");
 }));
 
-async function start() {
+async function start(restoreConversation = true) {
   updateActions();
   renderUploads([]);
   try {
     const data = await api("/api/session", { method: "POST" });
     token = data.token;
+    profile = data.profile;
+    updateProfile();
     capabilities = data.capabilities;
     renderLibrary(data.library);
     for (const method of ["semantic", "hybrid"]) {
@@ -576,10 +1066,29 @@ async function start() {
     byId("max-tokens").value = capabilities.max_new_tokens;
     byId("passages").value = capabilities.passages;
     byId("chunk-words").value = capabilities.chunk_words;
+    byId("chunk-overlap").value = capabilities.chunk_overlap;
+    byId("keyword-candidates").value = capabilities.keyword_candidates;
+    byId("semantic-candidates").value = capabilities.semantic_candidates;
+    byId("min-confidence").value = capabilities.min_confidence;
+    if (capabilities.web_search_key_configured) byId("web-key").placeholder = "Using server key if blank";
+    updateOverlapLimit();
     ready = true;
     byId("connection").textContent = "Local";
-    refreshModels();
-    if (!byId("training").hidden) renderAudit();
+    refreshSemantic();
+    await refreshModels();
+    if (!byId("training").hidden) {
+      renderAudit();
+      refreshTraining(true);
+    }
+    const savedConversation = restoreConversation && profileStorage();
+    if (savedConversation) {
+      try {
+        await openChat(savedConversation);
+      } catch (error) {
+        rememberConversation(null);
+        setStatus(error.message);
+      }
+    }
   } catch (error) {
     setStatus(error.message);
     byId("connection").textContent = "Unavailable";
@@ -591,5 +1100,8 @@ window.addEventListener("pagehide", (event) => {
   if (!event.persisted && token) {
     fetch("/api/session", { method: "DELETE", headers: { "X-Workspace": token }, keepalive: true }).catch(() => {});
   }
+});
+window.addEventListener("storage", (event) => {
+  if (event.key === "lawyer-ai-profile-change") window.location.reload();
 });
 start();

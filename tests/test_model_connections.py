@@ -1,15 +1,18 @@
 import json
+import sys
+from types import SimpleNamespace
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from app.web import build_web_app
-from core.config import AppConfig
+from core.config import AppConfig, ModelConfig
 from core.schemas import Chunk, SourceType
 from ingest import index_path, save_index
 from models import providers
-from models.catalog import GIB, MIB, estimate_fit
+from models.catalog import GIB, MIB, ModelCatalog, estimate_fit
+from models.loader import LlamaCppLLM
 from rag.hybrid import HybridIndex
 
 
@@ -41,8 +44,12 @@ def test_provider_discovery_and_generation(tmp_path, monkeypatch, provider, host
         body = json.loads(request.content)
         if provider == "openai":
             assert body["store"] is False
+            assert "Answer the question directly" in body["instructions"]
         if provider == "anthropic":
             assert request.headers["anthropic-version"] == "2023-06-01"
+            assert "Answer the question directly" in body["system"]
+        if provider == "gemini":
+            assert "Answer the question directly" in body["systemInstruction"]["parts"][0]["text"]
         assert "Retrieval is off" in request.content.decode()
         return httpx.Response(200, json=response)
 
@@ -107,3 +114,41 @@ def test_model_fit_checks_staging_memory_and_backend():
     assert estimate_fit(700 * MIB, machine)[0] == "cuda"
     assert estimate_fit(4 * GIB, machine)[0] is None
     assert estimate_fit(700 * MIB, machine, gguf=True)[0] is None
+    machine.update(gguf=True, gguf_gpu=True, ram_available=GIB)
+    assert estimate_fit(2_497_280_256, machine, gguf=True)[0] == "cuda"
+
+
+def test_qwen_gguf_uses_cuda_and_its_chat_template(tmp_path, monkeypatch):
+    class StubLlama:
+        metadata = {"tokenizer.chat_template": "embedded", "general.architecture": "qwen3"}
+
+        def __init__(self, **kwargs):
+            assert kwargs["n_gpu_layers"] == -1
+
+        def create_chat_completion(self, *, messages, **kwargs):
+            assert messages == [
+                {"role": "system", "content": "Use the source."},
+                {"role": "user", "content": "Question\n/no_think"},
+            ]
+            return {"choices": [{"message": {"content": "<think>internal</think>\nLegal answer."}}]}
+
+    checkpoint = tmp_path / "model.gguf"
+    checkpoint.touch()
+    monkeypatch.setitem(sys.modules, "llama_cpp", SimpleNamespace(
+        Llama=StubLlama, llama_supports_gpu_offload=lambda: True,
+    ))
+    model = LlamaCppLLM(ModelConfig(gguf_path=str(checkpoint), device="cuda"))
+    assert model.generate("Question", 64, 0, 0.9, system="Use the source.") == "Legal answer."
+
+
+def test_imported_gguf_remains_selectable_when_gpu_memory_is_in_use(tmp_path, monkeypatch):
+    checkpoint = tmp_path / "model.gguf"
+    checkpoint.write_bytes(b"GGUF")
+    monkeypatch.setattr("models.catalog.hardware_profile", lambda _: {
+        "ram_available": 512 * MIB, "ram_total": 4 * GIB, "disk_free": 100 * GIB,
+        "gpus": [{"free": 256 * MIB, "total": 6 * GIB}], "apple_silicon": False,
+        "transformers": False, "gguf": True, "gguf_gpu": True,
+    })
+    model = next(item for item in ModelCatalog(None, import_dir=tmp_path).inventory()["models"]
+                 if item["kind"] == "imported")
+    assert model["usable"] and model["device"] == "cuda"

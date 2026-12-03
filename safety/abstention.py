@@ -16,10 +16,8 @@ def retrieval_confidence(results: list[RetrievedChunk]) -> float:
     if not results:
         return 0.0
     top = results[0]
-    if top.rerank_score is not None:
-        import math
-
-        return 1 / (1 + math.exp(-max(-100, min(100, top.rerank_score))))
+    # Reranker scores order candidates. Their scale is model-specific and cannot
+    # independently establish that a candidate is relevant enough to answer.
     return max(top.lexical_overlap, max(0.0, min(top.dense_score, 1.0)))
 
 

@@ -1,0 +1,20 @@
+[
+  {"id":"life-liberty","query":"What does Article 21 of the Constitution of India protect?","relevant":["CONSTITUTION::21"],"facts":["life","personal liberty","procedure established by law"]},
+  {"id":"arrest-limit","query":"Can police keep an arrested person overnight and for more than a day before seeing a magistrate?","relevant":["BNSS::58","CONSTITUTION::22"],"facts":["24 hours|twenty-four hours","journey|travel time","magistrate"]},
+  {"id":"cheating-definition","query":"What counts as cheating under BNS section 318?","relevant":["BNS::318"],"facts":["deceiv|decep","induc","damage|harm"]},
+  {"id":"cheating-punishment","query":"How many years can someone get under BNS section 318(4) for cheating someone out of property?","relevant":["BNS::318"],"facts":["seven years|7 years","fine"]},
+  {"id":"old-cheating","query":"What was IPC section 420 and what was the maximum punishment?","relevant":["IPC::420"],"facts":["seven years|7 years","fine"],"editions":"auto"},
+  {"id":"contract-elements","query":"What makes an agreement legally enforceable as a contract in India?","relevant":["ICA::10"],"facts":["free consent","competent|capacity","lawful consideration","lawful object|lawful purpose","void"]},
+  {"id":"consumer-complaint","query":"Who can file a consumer complaint under Section 35 of the Consumer Protection Act?","relevant":["CPA::35"],"facts":["consumer","association","government|central authority"]},
+  {"id":"consumer-limitation","query":"What is the time limit to file a complaint under the Consumer Protection Act?","relevant":["CPA::69"],"facts":["two years|2 years","sufficient cause"]},
+  {"id":"electronic-record","query":"Which BSA provision deals with the admissibility of electronic records?","relevant":["BSA::63"],"facts":["electronic record","certificate"]},
+  {"id":"pending-crpc","query":"Does a criminal appeal that was already pending when the BNSS started continue under the old CrPC?","relevant":["BNSS::531"],"facts":["pending","appeal","code of criminal procedure|crpc"]},
+  {"id":"evidence-repeal","query":"What does section 170 of the Bharatiya Sakshya Adhiniyam say about proceedings already pending?","relevant":["BSA::170"],"facts":["indian evidence act","pending"]},
+  {"id":"compensation","query":"What does Section 73 of the Indian Contract Act say about compensation for breach?","relevant":["ICA::73"],"facts":["naturally","remote|indirect"]},
+  {"id":"equality","query":"What does Article 14 of the Constitution of India say about equality?","relevant":["CONSTITUTION::14"],"facts":["equality before","equal protection"]},
+  {"id":"historical-excluded","query":"Summarize IPC Section 420.","editions":"current","abstain":true},
+  {"id":"missing-provision","query":"What does BNS Section 918 say?","abstain":true},
+  {"id":"unindexed-law","query":"What is the deadline to respond under Section 7 of the Right to Information Act, 2005?","abstain":true},
+  {"id":"irrelevant","query":"What is the temperature of the Sun's photosphere?","abstain":true},
+  {"id":"upload","query":"How long until the renter gets their security deposit refunded?","scope":"uploads","relevant":["document:lease-fixture.txt"],"facts":["thirty calendar days|30 calendar days"]}
+]

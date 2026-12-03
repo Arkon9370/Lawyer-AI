@@ -39,7 +39,10 @@ def load_legal_corpus(path: str | Path) -> list[Chunk]:
                 text=rec["text"],
                 chapter=rec.get("chapter"),
                 section=rec.get("section"),
-                provision_kind=rec.get("provision_kind", "section"),
+                provision_kind=rec.get(
+                    "provision_kind",
+                    "article" if rec["document_id"].upper().split("_")[0] in {"CONST", "CONSTITUTION"} else "section",
+                ),
                 subsection=rec.get("subsection"),
                 clause=rec.get("clause"),
                 page=rec.get("page"),

@@ -64,6 +64,7 @@ CATALOG = {
                      "a09a35458c702b33eeacc393d103063234e8bc28", 15231291208, 4),
     )
 }
+TRAINING_MODELS = ("smollm2-135m", "smollm2-360m", "qwen-05b")
 
 
 class ModelCatalogError(Exception):
@@ -86,6 +87,15 @@ def hardware_profile(cache_dir: Path) -> dict:
             gpus.append({"name": name.strip(), "total": int(total) * MIB, "free": int(free) * MIB})
     except (OSError, subprocess.SubprocessError, ValueError):
         pass
+    gguf_available = find_spec("llama_cpp") is not None
+    gguf_gpu = False
+    if gguf_available and gpus:
+        try:
+            from llama_cpp import llama_supports_gpu_offload
+
+            gguf_gpu = bool(llama_supports_gpu_offload())
+        except (ImportError, OSError, RuntimeError):
+            gguf_available = False
     return {
         "platform": platform.system(), "architecture": platform.machine(),
         "cpu_count": psutil.cpu_count(logical=True),
@@ -93,7 +103,8 @@ def hardware_profile(cache_dir: Path) -> dict:
         "disk_free": shutil.disk_usage(storage).free, "gpus": gpus,
         "apple_silicon": platform.system() == "Darwin" and platform.machine() == "arm64",
         "transformers": find_spec("torch") is not None and find_spec("transformers") is not None,
-        "gguf": find_spec("llama_cpp") is not None,
+        "gguf": gguf_available,
+        "gguf_gpu": gguf_gpu,
     }
 
 
@@ -102,9 +113,12 @@ def estimate_fit(weights_bytes: int, hardware: dict, *, gguf: bool = False) -> t
     if gguf:
         if not hardware["gguf"]:
             return None, "Install llama-cpp-python for GGUF files."
+        gpu = hardware["gpus"][0] if hardware["gpus"] else None
+        if hardware.get("gguf_gpu") and gpu and gpu["free"] >= weights_bytes * 1.10 + 512 * MIB and ram >= 512 * MIB:
+            return "cuda", "Estimated to fit with GGUF layers offloaded to NVIDIA GPU."
         if ram >= weights_bytes + 768 * MIB:
             return "cpu", "Estimated to fit in available system RAM."
-        return None, "Estimated system RAM is insufficient for this GGUF."
+        return None, "Estimated RAM or compatible GPU memory is insufficient for this GGUF."
     if not hardware["transformers"]:
         return None, "Install PyTorch and Transformers to run this model."
     gpu = hardware["gpus"][0] if hardware["gpus"] else None
@@ -118,13 +132,13 @@ def estimate_fit(weights_bytes: int, hardware: dict, *, gguf: bool = False) -> t
     return None, "Estimated RAM or VRAM is insufficient at this precision."
 
 
-def possible_device(weights_bytes: int, hardware: dict) -> str | None:
+def possible_device(weights_bytes: int, hardware: dict, *, gguf: bool = False) -> str | None:
     total = {
         **hardware,
         "ram_available": hardware["ram_total"] * 0.85,
         "gpus": [{**gpu, "free": gpu["total"]} for gpu in hardware["gpus"]],
     }
-    return estimate_fit(weights_bytes, total)[0]
+    return estimate_fit(weights_bytes, total, gguf=gguf)[0]
 
 
 def transformers_file_size(directory: Path) -> int:
@@ -169,6 +183,30 @@ class ModelCatalog:
             ) == model.weights_bytes
         except OSError:
             return False
+
+    def training_base(self, identifier: str) -> Path:
+        if identifier not in TRAINING_MODELS:
+            raise ModelCatalogError("Choose a supported small instruction model for training.")
+        model = CATALOG[identifier]
+        if self._installed(model):
+            return self._snapshot(model)
+        bundled = self.import_dir / "checkpoints" / model.repo / model.revision
+        if all((bundled / name).is_file() for name in model.runtime_files) and sum(
+            (bundled / name).stat().st_size for name in model.weights
+        ) == model.weights_bytes:
+            return bundled
+        raise ModelCatalogError("Download this base model in Models before training.")
+
+    def training_options(self) -> list[dict]:
+        options = []
+        for identifier in TRAINING_MODELS:
+            try:
+                self.training_base(identifier)
+                installed = True
+            except ModelCatalogError:
+                installed = False
+            options.append({"id": identifier, "label": CATALOG[identifier].label, "installed": installed})
+        return options
 
     def _imports(self):
         if not self.import_dir.is_dir():
@@ -221,12 +259,18 @@ class ModelCatalog:
             })
         for identifier, path, size, gguf in self._imports():
             device, fit = estimate_fit(size, hardware, gguf=gguf)
+            possible = possible_device(size, hardware, gguf=gguf)
             models.append({
                 "id": identifier, "label": path.name, "kind": "imported", "bytes": size,
-                "license": "User-supplied file", "installed": True, "usable": bool(device),
-                "device": device, "fit": fit,
+                "license": "User-supplied file", "installed": True, "usable": bool(device or possible),
+                "device": device or possible,
+                "fit": fit if device or not possible else "May fit once other applications or models release memory.",
             })
-        return {"hardware": hardware, "models": models, "models_dir": str(self.import_dir)}
+        preferred = next((model["id"] for model in models
+                          if model["usable"] and model["kind"] == "imported"
+                          and model["label"].casefold() == "qwen3-4b-q4_k_m.gguf"), None)
+        return {"hardware": hardware, "models": models, "models_dir": str(self.import_dir),
+                "preferred_model": preferred}
 
     def config_for(self, identifier: str) -> ModelConfig:
         if identifier == "configured" and self.configured is not None:

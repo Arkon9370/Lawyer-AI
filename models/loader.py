@@ -10,6 +10,7 @@ import logging
 import threading
 from abc import ABC, abstractmethod
 from pathlib import Path
+from typing import Callable
 
 from core.config import ModelConfig
 
@@ -18,12 +19,29 @@ logger = logging.getLogger(__name__)
 
 class LocalLLM(ABC):
     @abstractmethod
-    def generate(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float) -> str:
+    def generate(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float, *, system: str | None = None) -> str:
         ...
 
     @abstractmethod
-    def stream(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float):
+    def stream(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float, *, system: str | None = None):
         ...
+
+
+class LazyLLM(LocalLLM):
+    """Resolve a model only when a request actually needs generation."""
+
+    def __init__(self, load: Callable[[], LocalLLM]):
+        self.load = load
+
+    def generate(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float, *, system: str | None = None) -> str:
+        return self.load().generate(
+            prompt, max_new_tokens=max_new_tokens, temperature=temperature, top_p=top_p, system=system,
+        )
+
+    def stream(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float, *, system: str | None = None):
+        yield from self.load().stream(
+            prompt, max_new_tokens=max_new_tokens, temperature=temperature, top_p=top_p, system=system,
+        )
 
 
 class TransformersLLM(LocalLLM):
@@ -116,13 +134,23 @@ class TransformersLLM(LocalLLM):
             raise FileNotFoundError(f"LoRA adapter directory {cfg.adapter_dir!r} was not found.")
         self.model.eval()
 
-    def _generation_inputs(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float):
+    def _generation_inputs(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float, system: str | None):
         is_chat_model = bool(self.tokenizer.chat_template)
         if is_chat_model:
-            prompt = self.tokenizer.apply_chat_template(
-                [{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True,
-            )
+            from jinja2 import TemplateError
+
+            user = {"role": "user", "content": prompt}
+            messages = [{"role": "system", "content": system}, user] if system else [user]
+            try:
+                prompt = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+            except TemplateError:
+                if not system:
+                    raise
+                user["content"] = f"{system}\n\n{prompt}"
+                prompt = self.tokenizer.apply_chat_template([user], tokenize=False, add_generation_prompt=True)
         else:
+            if system:
+                prompt = f"{system}\n\n{prompt}"
             prompt += "\nAssistant:"
         context_window = getattr(self.model.config, "max_position_embeddings", 4096)
         prompt_limit = min(4096, context_window - max_new_tokens)
@@ -143,19 +171,19 @@ class TransformersLLM(LocalLLM):
             kwargs.update(temperature=temperature, top_p=top_p)
         return inputs, kwargs
 
-    def generate(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float) -> str:
+    def generate(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float, *, system: str | None = None) -> str:
         import torch
 
-        inputs, kwargs = self._generation_inputs(prompt, max_new_tokens, temperature, top_p)
+        inputs, kwargs = self._generation_inputs(prompt, max_new_tokens, temperature, top_p, system)
         with torch.no_grad():
             out = self.model.generate(**inputs, **kwargs)
         return self.tokenizer.decode(out[0][inputs.input_ids.shape[1]:], skip_special_tokens=True).strip()
 
-    def stream(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float):
+    def stream(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float, *, system: str | None = None):
         from transformers import TextIteratorStreamer
         import torch
 
-        inputs, kwargs = self._generation_inputs(prompt, max_new_tokens, temperature, top_p)
+        inputs, kwargs = self._generation_inputs(prompt, max_new_tokens, temperature, top_p, system)
         streamer = TextIteratorStreamer(self.tokenizer, skip_prompt=True, skip_special_tokens=True)
         generation_error = None
 
@@ -177,7 +205,7 @@ class TransformersLLM(LocalLLM):
 
 
 class LlamaCppLLM(LocalLLM):
-    """CPU-friendly GGUF backend via llama-cpp-python."""
+    """Run local GGUF models with the checkpoint's chat template when provided."""
 
     def __init__(self, cfg: ModelConfig):
         if not cfg.gguf_path:
@@ -186,21 +214,59 @@ class LlamaCppLLM(LocalLLM):
         if not path.is_file():
             raise FileNotFoundError(f"GGUF model file {str(path)!r} was not found. Check model.gguf_path.")
         try:
-            from llama_cpp import Llama
-        except (ImportError, OSError) as exc:
-            raise RuntimeError("Install a compatible `llama-cpp-python` build to use model.gguf_path.") from exc
+            from llama_cpp import Llama, llama_supports_gpu_offload
+        except (ImportError, OSError, RuntimeError) as exc:
+            raise RuntimeError(
+                "Install a compatible llama-cpp-python build and its runtime libraries to use model.gguf_path."
+            ) from exc
+        offload = cfg.device != "cpu" and llama_supports_gpu_offload()
+        if cfg.device in {"cuda", "mps"} and not offload:
+            raise RuntimeError("This llama-cpp-python build cannot offload to a GPU. Install a GPU build or select CPU.")
         try:
-            self.llm = Llama(model_path=str(path), n_ctx=4096)
+            self.llm = Llama(model_path=str(path), n_ctx=4096, n_gpu_layers=-1 if offload else 0, verbose=False)
         except Exception as exc:
             raise RuntimeError(
                 f"Could not load GGUF model {str(path)!r}. Check GGUF compatibility. Details: {exc}"
             ) from exc
+        metadata = self.llm.metadata
+        self.chat_template = bool(metadata.get("tokenizer.chat_template"))
+        self.disable_thinking = self.chat_template and metadata.get("general.architecture") == "qwen3"
 
-    def generate(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float) -> str:
+    def _messages(self, prompt: str, system: str | None) -> list[dict[str, str]]:
+        if self.disable_thinking:
+            prompt += "\n/no_think"
+        messages = [{"role": "system", "content": system}] if system else []
+        return [*messages, {"role": "user", "content": prompt}]
+
+    def generate(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float, *, system: str | None = None) -> str:
+        if self.chat_template:
+            result = self.llm.create_chat_completion(
+                messages=self._messages(prompt, system), max_tokens=max_new_tokens,
+                temperature=temperature, top_p=top_p,
+            )
+            answer = result["choices"][0]["message"].get("content") or ""
+            if self.disable_thinking and "</think>" in answer:
+                answer = answer.split("</think>", 1)[1]
+            return answer.strip() if not (self.disable_thinking and answer.lstrip().startswith("<think>")) else ""
+        if system:
+            prompt = f"{system}\n\n{prompt}"
         out = self.llm(prompt + "\nAssistant:", max_tokens=max_new_tokens, temperature=temperature, top_p=top_p)
         return out["choices"][0]["text"].strip()
 
-    def stream(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float):
+    def stream(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float, *, system: str | None = None):
+        if self.disable_thinking:
+            yield self.generate(prompt, max_new_tokens, temperature, top_p, system=system)
+            return
+        if self.chat_template:
+            for chunk in self.llm.create_chat_completion(
+                messages=self._messages(prompt, system), max_tokens=max_new_tokens,
+                temperature=temperature, top_p=top_p, stream=True,
+            ):
+                if text := chunk["choices"][0]["delta"].get("content"):
+                    yield text
+            return
+        if system:
+            prompt = f"{system}\n\n{prompt}"
         for chunk in self.llm(
             prompt + "\nAssistant:", max_tokens=max_new_tokens, temperature=temperature, top_p=top_p, stream=True
         ):

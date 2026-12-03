@@ -13,7 +13,9 @@ dependencies = [
     "filelock>=4.3.2,<5",
     "httpx>=0.28,<1",
     "huggingface-hub>=0.34,<3",
+    "markdown-it-py>=4.3,<5",
     "numpy>=1.26,<3",
+    "onnxruntime>=1.23.2,<2",
     "pillow>=10,<14",
     "platformdirs>=4,<5",
     "psutil>=6,<8",
@@ -24,6 +26,7 @@ dependencies = [
     "python-multipart>=0.0.22,<1",
     "pyyaml>=6,<7",
     "rank-bm25==0.2.2",
+    "tokenizers>=0.22,<1",
     "uvicorn>=0.40,<1",
 ]
 
@@ -31,6 +34,7 @@ dependencies = [
 legacy = ["gradio>=6.33,<7"]
 models = ["torch>=2.5", "transformers>=4.40,<6", "accelerate>=1,<2"]
 retrieval = ["sentence-transformers>=3,<7"]
+training = ["torch>=2.5", "transformers>=4.56,<6", "accelerate>=1,<2", "peft>=0.17,<1"]
 gguf = ["llama-cpp-python>=0.3,<1"]
 test = ["pytest>=8,<10"]
 
