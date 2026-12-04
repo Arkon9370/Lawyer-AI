@@ -115,6 +115,11 @@ def load_config(path: str | None = None) -> AppConfig:
             for k, v in values.items():
                 if k not in vars(sub):
                     raise ValueError(f"Unknown configuration setting: {section}.{k}")
+                if (section == "model" and k in {"base_model", "adapter_dir", "gguf_path"}) or (
+                    section == "retrieval" and k in {"embedding_model", "reranker_model"}
+                ):
+                    if (v is not None or k == "base_model") and (not isinstance(v, str) or not v.strip()):
+                        raise ValueError(f"{section}.{k} must be a nonempty string")
                 setattr(sub, k, v)
         elif section in vars(cfg):
             if isinstance(getattr(cfg, section), Path):

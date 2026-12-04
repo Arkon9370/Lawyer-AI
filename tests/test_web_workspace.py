@@ -275,10 +275,30 @@ def test_model_loading_status_is_scoped_and_cleared(tmp_path, monkeypatch, load_
             assert loading.wait(5)
             assert client.get(status, headers=first).json() == {"loading": True}
             assert client.get(status, headers=second).json() == {"loading": False}
+            assert client.get(status + "?model=configured", headers=first).json() == {"loading": True, "ready": False}
         finally:
             finish.set()
         assert answer.result(timeout=5).status_code == (503 if load_fails else 200)
         assert client.get(status, headers=first).json() == {"loading": False}
+
+
+def test_local_model_explains_uploaded_passage(tmp_path, monkeypatch):
+    class Model:
+        def generate(self, prompt, **kwargs):
+            assert "thirty calendar days" in prompt
+            return "Your lease gives you thirty calendar days to give notice."
+
+    monkeypatch.setattr("app.web.load_llm", lambda _: Model())
+    with TestClient(build_web_app(make_client(tmp_path, answer_mode="model")), base_url="http://localhost") as client:
+        headers = session(client)
+        client.post("/api/documents", headers=headers, data={"words": 100}, files={
+            "upload": ("lease.txt", b"Termination notice must be given within thirty calendar days.", "text/plain"),
+        }).raise_for_status()
+        result = client.post("/api/answer", headers=headers, json={
+            "mode": "local", "sources": "uploads", "query": "What is the termination notice in my document?"
+        }).raise_for_status().json()
+        assert result["answer_kind"] == "draft" and result["sources"]
+        assert client.get("/api/model-loading?model=configured", headers=headers).json() == {"loading": False, "ready": True}
 
 
 def test_semantic_cache_reuses_vectors_and_invalidates_changed_text(tmp_path):

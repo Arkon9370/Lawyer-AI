@@ -152,3 +152,38 @@ def test_imported_gguf_remains_selectable_when_gpu_memory_is_in_use(tmp_path, mo
     model = next(item for item in ModelCatalog(None, import_dir=tmp_path).inventory()["models"]
                  if item["kind"] == "imported")
     assert model["usable"] and model["device"] == "cuda"
+
+
+def test_transformers_context_preserves_full_prompt_or_reports_overflow():
+    from models.loader import ModelContextError, TransformersLLM
+
+    class Tokenizer:
+        chat_template = None
+        pad_token_id = 0
+
+        def __call__(self, prompt, **kwargs):
+            assert kwargs["truncation"] is False
+            assert prompt.startswith("System rules\n\nFirst source")
+            assert prompt.endswith("Question\nAssistant:")
+            return SimpleNamespace(input_ids=SimpleNamespace(shape=(1, len(prompt))), to=lambda device: prompt)
+
+    backend = TransformersLLM.__new__(TransformersLLM)
+    backend.model = SimpleNamespace(config=SimpleNamespace(max_position_embeddings=8192), device="cpu")
+    backend.tokenizer = Tokenizer()
+    prompt = "First source" + " evidence" * 520 + "Question"
+    inputs, _ = backend._generation_inputs(prompt, 128, 0, 1, "System rules")
+    assert len(inputs) > 4096
+    with pytest.raises(ModelContextError, match="context window"):
+        backend._generation_inputs(prompt, 4096, 0, 1, "System rules")
+
+
+def test_evaluator_stops_on_failed_semantic_setup():
+    from evaluation.answer_quality import evaluate
+
+    def respond(request):
+        data = {"token": "test"} if request.url.path == "/api/session" else {"phase": "failed"}
+        return httpx.Response(200, json=data)
+
+    with httpx.Client(base_url="http://localhost", transport=httpx.MockTransport(respond)) as client:
+        with pytest.raises(RuntimeError, match="Semantic setup failed"):
+            evaluate(client, [], ["semantic"], [])

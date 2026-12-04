@@ -9,6 +9,7 @@ import secrets
 import sys
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
+from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
@@ -31,7 +32,7 @@ from legal.temporal import library_statuses
 from memory.case_memory import ConversationMemory
 from memory.history import LOGIN_SECONDS, ConversationMissing, HistoryStore
 from models.catalog import CATALOG, ModelCatalog, ModelCatalogError
-from models.loader import LazyLLM, load_llm
+from models.loader import LazyLLM, ModelContextError, load_llm
 from models.providers import CloudLLM, OnlineModel, ProviderCredentials, ProviderError, list_models
 from rag.chunker import ChunkLimitError, chunk_user_document
 from rag.hybrid import HybridIndex
@@ -96,7 +97,7 @@ class Workspace:
     documents: dict[str, dict] = field(default_factory=dict)
     memories: dict[str, ConversationMemory] = field(default_factory=dict)
     dense_index: HybridIndex | None = None
-    loading_model: bool = False
+    loading_model: str | None = None
     last_seen: float = field(default_factory=monotonic)
     lock: Lock = field(default_factory=Lock)
 
@@ -128,6 +129,13 @@ def build_web_app(cfg: AppConfig) -> FastAPI:
     loaded_model_id = None
     history = HistoryStore(cfg.conversations_dir)
     catalog = ModelCatalog(cfg.model if cfg.answer_mode == "model" else None, import_dir=cfg.models_dir)
+    reranker_model = cfg.retrieval.reranker_model
+    if not reranker_model and find_spec("sentence_transformers"):
+        bundled = (cfg.models_dir / "checkpoints/cross-encoder/ms-marco-MiniLM-L6-v2"
+                   / "233902d25c440f23af6f7d6e94d2946bac0bee0a")
+        weights = bundled / "model.safetensors"
+        if weights.is_file() and weights.stat().st_size > 1024:
+            reranker_model = str(bundled)
     model_label = Path(cfg.model.gguf_path or cfg.model.base_model).name if cfg.answer_mode == "model" else None
     sessions: dict[str, Workspace] = {}
     sessions_lock = Lock()
@@ -201,7 +209,7 @@ def build_web_app(cfg: AppConfig) -> FastAPI:
             "capabilities": {
                 "model": model_label,
                 "semantic": bool(embedding_name),
-                "reranker": bool(cfg.retrieval.reranker_model),
+                "reranker": bool(reranker_model),
                 "temperature": cfg.generation.temperature,
                 "max_new_tokens": cfg.model.max_new_tokens,
                 "passages": cfg.retrieval.rerank_top_k,
@@ -229,9 +237,11 @@ def build_web_app(cfg: AppConfig) -> FastAPI:
         return session
 
     @app.get("/api/model-loading")
-    def model_loading(session: Workspace = Depends(get_workspace)):
+    def model_loading(session: Workspace = Depends(get_workspace), model: str | None = None):
         # The answer request holds the workspace lock while the model loads.
-        return {"loading": session.loading_model}
+        if model:
+            return {"loading": session.loading_model == model, "ready": loaded_model_id == model}
+        return {"loading": bool(session.loading_model)}
 
     def set_login(request: Request, response: Response, profile: dict):
         login = history.sign_in(profile["id"], request.cookies.get(PROFILE_COOKIE))
@@ -528,7 +538,7 @@ def build_web_app(cfg: AppConfig) -> FastAPI:
         prepared_legal = semantic_setup.index
         if dense and not embedding_name and prepared_legal is None:
             raise HTTPException(409, "Enable semantic search in Answer settings before using this retrieval mode.")
-        if question.reranker and retrieval_on and not cfg.retrieval.reranker_model:
+        if question.reranker and retrieval_on and not reranker_model:
             raise HTTPException(409, "Configure retrieval.reranker_model to rerank passages.")
         use_legal = question.sources != "uploads"
         use_uploads = question.sources != "legal"
@@ -557,7 +567,7 @@ def build_web_app(cfg: AppConfig) -> FastAPI:
         def local_generator():
             nonlocal llm, loaded_model_id
             if llm is None or loaded_model_id != local_id:
-                session.loading_model = True
+                session.loading_model = local_id
                 try:
                     if llm is not None:
                         llm = None
@@ -569,7 +579,7 @@ def build_web_app(cfg: AppConfig) -> FastAPI:
                     llm = load_llm(adapter_config or catalog.config_for(local_id))
                     loaded_model_id = local_id
                 finally:
-                    session.loading_model = False
+                    session.loading_model = None
             return llm
 
         uses_models = selected_model or dense or (retrieval_on and question.reranker)
@@ -604,7 +614,7 @@ def build_web_app(cfg: AppConfig) -> FastAPI:
                         rerank_top_k=question.passages,
                         min_confidence=cfg.retrieval.min_confidence
                         if question.min_confidence is None else question.min_confidence,
-                        reranker_model=cfg.retrieval.reranker_model if question.reranker else None,
+                        reranker_model=reranker_model if question.reranker else None,
                     ),
                 )
                 memory = session.memories.get(memory_key)
@@ -626,6 +636,8 @@ def build_web_app(cfg: AppConfig) -> FastAPI:
                     result.answer_html = ANSWER_MARKDOWN.render(result.answer)
                 result.web_search = web
                 return save_reply(session, question, query, result, memory_key)
+            except ModelContextError as exc:
+                raise HTTPException(422, str(exc)) from exc
             except ProviderError as exc:
                 raise HTTPException(exc.status, str(exc)) from exc
             except ModelCatalogError as exc:

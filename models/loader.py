@@ -17,6 +17,10 @@ from core.config import ModelConfig
 logger = logging.getLogger(__name__)
 
 
+class ModelContextError(ValueError):
+    pass
+
+
 class LocalLLM(ABC):
     @abstractmethod
     def generate(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float, *, system: str | None = None) -> str:
@@ -153,14 +157,19 @@ class TransformersLLM(LocalLLM):
                 prompt = f"{system}\n\n{prompt}"
             prompt += "\nAssistant:"
         context_window = getattr(self.model.config, "max_position_embeddings", 4096)
-        prompt_limit = min(4096, context_window - max_new_tokens)
+        prompt_limit = context_window - max_new_tokens
         if prompt_limit < 1:
-            raise ValueError("model.max_new_tokens must be smaller than the model context window.")
-        self.tokenizer.truncation_side = "left"
+            raise ModelContextError("model.max_new_tokens must be smaller than the model context window.")
         inputs = self.tokenizer(
-            prompt, return_tensors="pt", truncation=True, max_length=prompt_limit,
+            prompt, return_tensors="pt", truncation=False,
             add_special_tokens=not is_chat_model,
-        ).to(self.model.device)
+        )
+        if inputs.input_ids.shape[1] > prompt_limit:
+            raise ModelContextError(
+                "The prompt and requested output exceed this model’s context window. "
+                "Reduce retrieved passages, shorten the question, or lower Max output tokens."
+            )
+        inputs = inputs.to(self.model.device)
         kwargs = dict(
             max_new_tokens=max_new_tokens,
             do_sample=temperature > 0,

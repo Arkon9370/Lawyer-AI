@@ -400,6 +400,7 @@ function applySettings() {
   byId("web-options").hidden = !web;
   const off = retrieval.value === "off";
   byId("local-choice").hidden = !local;
+  refreshRuntimeStatus();
   byId("online-choice").hidden = !online;
   byId("mode-help").textContent = {
     local: "Draft answers with a model on this device.",
@@ -432,7 +433,7 @@ function applySettings() {
   byId("retrieval-help").textContent = {
     keyword: "Match specific words and provision numbers.",
     semantic: "Rank passages by meaning using the local embedding model.",
-    hybrid: "Combine keyword and semantic rankings.",
+    hybrid: "Combine keyword and semantic rankings with reciprocal rank fusion (RRF).",
     off: mode === "sources" && !web ? sourceSearchHint : "No indexed passages are consulted for this answer.",
   }[retrieval.value];
 }
@@ -452,7 +453,7 @@ function renderSemantic({ phase, label, download_mb: downloadSize, device, compl
   button.textContent = phase === "failed" ? "Retry semantic setup" : "Enable semantic search";
   status.hidden = false;
   status.textContent = {
-    available: `${label} enables semantic and hybrid search. First use downloads about ${downloadSize} MB. Searches run locally.`,
+    available: `${label} enables semantic and hybrid search. Setup uses bundled weights or downloads about ${downloadSize} MB. Searches run locally.`,
     loading: `Preparing ${label}…`,
     indexing: `Indexing the legal library${device ? ` on ${device}` : ""} · ${completed ?? 0} of ${total ?? 0} passages`,
     ready: `Local embeddings ready · ${label}${device ? ` · ${device}` : ""}${cacheHit ? " · restored from cache" : ""}`,
@@ -491,6 +492,7 @@ function renderModels() {
   for (const model of installed) byId("local-select").add(new Option(model.label, model.id));
   byId("local-select").value = installed.some((model) => model.id === active) ? active :
     inventory.preferred_model || installed[0]?.id || "";
+  refreshRuntimeStatus();
   const gpu = hardware.gpus[0];
   const cpu = `${hardware.platform} · ${hardware.architecture} · ${hardware.cpu_count ?? "?"} logical cores`;
   const ram = `${size(hardware.ram_available)} free / ${size(hardware.ram_total)} RAM · ${size(hardware.disk_free)} free storage`;
@@ -987,7 +989,32 @@ for (const suggestion of all("[data-example]")) {
   });
 }
 
+let runtimeTimer;
+let runtimeVersion = 0;
+async function refreshRuntimeStatus() {
+  clearTimeout(runtimeTimer);
+  const version = ++runtimeVersion;
+  const model = byId("local-select").value;
+  const label = byId("local-runtime");
+  if (!ready || !model || byId("mode").value !== "local") {
+    label.textContent = "";
+    return;
+  }
+  try {
+    const state = await api("/api/model-loading?model=" + encodeURIComponent(model));
+    if (version !== runtimeVersion) return;
+    const message = state.loading ? "Loading model…" : state.ready ? "Model ready" : "Loads when a question needs generation";
+    if (label.textContent !== message) label.textContent = message;
+  } catch {
+    if (version === runtimeVersion) label.textContent = "Model status unavailable";
+  } finally {
+    if (version === runtimeVersion) runtimeTimer = setTimeout(refreshRuntimeStatus, pending ? 500 : 4000);
+  }
+}
+byId("local-select").addEventListener("change", refreshRuntimeStatus);
+
 function watchModelLoading() {
+  refreshRuntimeStatus();
   const controller = new AbortController();
   const status = byId("workspace-status");
   let timer;
@@ -1007,6 +1034,7 @@ function watchModelLoading() {
   }
   timer = setTimeout(check, 200);
   return () => {
+    refreshRuntimeStatus();
     controller.abort();
     clearTimeout(timer);
     status.classList.remove("model-loading");

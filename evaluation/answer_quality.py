@@ -40,7 +40,12 @@ def evaluate(client, cases, modes, models, *, reranker=False):
             endpoint = "/api/retrieval/semantic"
             client.post(endpoint, headers=headers).raise_for_status()
             until = monotonic() + 300
-            while client.get(endpoint, headers=headers).raise_for_status().json()["phase"] != "ready":
+            while True:
+                status = client.get(endpoint, headers=headers).raise_for_status().json()
+                if status["phase"] == "ready":
+                    break
+                if status["phase"] == "failed":
+                    raise RuntimeError("Semantic setup failed. Check the server log for the embedding error.")
                 if monotonic() >= until:
                     raise RuntimeError("Semantic setup did not finish.")
                 sleep(1)

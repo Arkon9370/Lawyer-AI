@@ -8,7 +8,7 @@ from core.router import classify_query
 from core.schemas import AnswerResult, DocumentStatus, QueryCategory, SourceType
 from core.source_answer import duration_set, excerpt, excerpt_answer, money_set
 from legal.references import exact_provisions, unsupported_act
-from legal.research import CASE_DETAILS, OUTSIDE_RESEARCH, official_source, reviewed_answer, unindexed_topic
+from legal.research import OUTSIDE_RESEARCH, official_source, reviewed_answer, unindexed_topic
 from memory.case_memory import ConversationMemory
 from models.loader import LocalLLM
 from rag.hybrid import HybridIndex, hybrid_search, legal_query_terms, supports_legal_query
@@ -71,25 +71,25 @@ class AILawyerPipeline:
 
         legal_results = []
         exact = None
-        if use_legal:
-            absent_law = unsupported_act(query) or unindexed_topic(query)
-            if absent_law:
-                return AnswerResult(
-                    answer=f"I don’t have the **{absent_law}** in the indexed library. Upload the official text or use web search to find it.",
-                    answer_kind="research_limit", abstained=True, query_category=category,
-                )
+        absent_law = (unsupported_act(query) or unindexed_topic(query)) if use_legal else None
+        if absent_law and not has_uploads:
+            return AnswerResult(
+                answer=f"I don’t have the **{absent_law}** in the indexed library. Upload the official text or use web search to find it.",
+                answer_kind="research_limit", abstained=True, query_category=category,
+            )
+        if use_legal and not absent_law:
             exact = exact_provisions(self.legal_index.chunks, query, legal_statuses)
             if exact is None and not has_uploads and OUTSIDE_RESEARCH.search(query):
                 return AnswerResult(
                     answer="This question is outside the indexed Indian legal library. Use web search to look for relevant sources.",
                     answer_kind="research_limit", abstained=True, query_category=category,
                 )
-            if exact == []:
+            if exact == [] and not has_uploads:
                 return AnswerResult(
                     answer="I couldn’t find that provision in the selected legal editions. Check the Act and provision number, or open **Advanced settings** and choose **All indexed editions**.",
                     answer_kind="research_limit", abstained=True, query_category=category,
                 )
-            if not has_uploads or category != QueryCategory.DOCUMENT_QA:
+            if not has_uploads:
                 note = reviewed_answer(query, self.legal_index.chunks, legal_statuses)
                 if note is not None:
                     answer, sources = note
@@ -116,7 +116,7 @@ class AILawyerPipeline:
             bm25_k=self.cfg.retrieval.bm25_top_k,
             dense_k=self.cfg.retrieval.dense_top_k,
             top_k=self.cfg.retrieval.rerank_top_k * 2,
-        ) if has_uploads and exact is None else []
+        ) if has_uploads else []
 
         combined = legal_results + user_results
         if combined and not exact and self.cfg.retrieval.reranker_model:
@@ -151,10 +151,7 @@ class AILawyerPipeline:
             )
 
         sources = [result.chunk for result in combined]
-        exact_lookup = bool(exact) and not CASE_DETAILS.search(query) and category not in {
-            QueryCategory.CASE_ANALYSIS, QueryCategory.LAW_COMPARISON, QueryCategory.DOCUMENT_COMPARISON,
-        }
-        if self.llm is None or exact_lookup or (user_chunks and not legal_chunks and category == QueryCategory.DOCUMENT_QA):
+        if self.llm is None:
             matches = [
                 result.chunk for result in combined
                 if not should_abstain(retrieval_confidence([result]), self.cfg.retrieval.min_confidence)
@@ -194,7 +191,7 @@ class AILawyerPipeline:
             or (legal_chunks and not citations)
         )
         if needs_excerpt:
-            raw_answer = "Here is the closest wording I found in the indexed sources.\n\n" + excerpt_answer(query, sources)
+            raw_answer = "I couldn’t verify the model’s draft against the retrieved passages. Here is the indexed wording.\n\n" + excerpt_answer(query, sources)
             citations = []
 
         memory.add_turn(query, raw_answer)

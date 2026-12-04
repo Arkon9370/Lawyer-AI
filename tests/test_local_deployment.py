@@ -54,3 +54,23 @@ def test_local_legal_index_round_trip_and_reingestion(tmp_path):
     assert len(loaded.chunks) == 1
     assert loaded.search("Section 12, Example Act", 5, 5)[0][0][0] == 0
     assert loaded.search("unrelated words", 5, 5) == ([], [])
+
+
+def test_combined_search_keeps_uploaded_act(tmp_path):
+    cfg = load_config()
+    uploads = HybridIndex("uploads", None)
+    uploads.add([Chunk(chunk_id="rti-1", document_id="rti.txt", source_type=SourceType.USER_DOCUMENT,
+                       text="Right to Information Act sample passage: the fixture token is turquoise.")])
+    pipeline = AILawyerPipeline(cfg, None, HybridIndex("legal", None), lambda _: uploads)
+    result = pipeline.answer("demo", "What is the fixture token in my uploaded Right to Information Act document?",
+                             ConversationMemory("demo", tmp_path), use_legal=True)
+    assert not result.abstained and result.sources[0].document_id == "rti.txt"
+
+
+def test_invalid_model_id_reports_setting(tmp_path):
+    import pytest
+
+    config = tmp_path / "invalid.yaml"
+    config.write_text("model:\n  base_model: 123\n")
+    with pytest.raises(ValueError, match=r"model\.base_model"):
+        load_config(str(config))

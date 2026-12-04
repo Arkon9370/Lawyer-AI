@@ -73,11 +73,17 @@ class LocalEmbedder:
         cache = {"cache_dir": cache_dir, "revision": REVISION, "token": False}
         options = ort.SessionOptions()
         options.intra_op_num_threads = min(os.cpu_count() or 1, 4)
+        bundled = cache_dir.parent / "checkpoints" / MODEL / REVISION
+        weights = bundled / "model.onnx"
+        tokenizer = bundled / "tokenizer.json"
+        if not (weights.is_file() and weights.stat().st_size > 1024 and tokenizer.is_file()):
+            weights = Path(hf_hub_download(MODEL, "model.onnx", **cache))
+            tokenizer = Path(hf_hub_download(MODEL, "tokenizer.json", **cache))
         self.model = ort.InferenceSession(
-            hf_hub_download(MODEL, "model.onnx", **cache),
+            str(weights),
             sess_options=options, providers=["CPUExecutionProvider"],
         )
-        return hf_hub_download(MODEL, "tokenizer.json", **cache)
+        return str(tokenizer)
 
     def encode(self, texts: list[str], *, normalize_embeddings: bool, progress=None) -> np.ndarray:
         order = sorted(range(len(texts)), key=lambda index: len(texts[index]))

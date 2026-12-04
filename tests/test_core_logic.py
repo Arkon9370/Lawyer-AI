@@ -52,7 +52,14 @@ def test_citations_verify_the_act_and_the_provision_kind():
     chunks = load_legal_corpus(CORPUS_PATH)
     assert not validate_citations("IPC Section 318", chunks)[0].verified
     assert not validate_citations("Article 318", chunks)[0].verified
-    assert validate_citations("Section 318(4) of BNS", chunks)[0].verified
+    section = next(c for c in chunks if c.section == "318")
+    evidence = [section.model_copy(update={"subsection": "4", "clause": "a"})]
+    assert validate_citations("Section 318(4) of BNS", evidence)[0].verified
+    assert validate_citations("Section 318(4)(a) of BNS", evidence)[0].verified
+    bad = validate_citations("Section 318(999) of BNS", evidence)[0]
+    assert not bad.verified and bad.label == "Section 318(999)"
+    assert not validate_citations("Section 318(4)(b) of BNS", evidence)[0].verified
+    assert not validate_citations("Section 318(4) of BNS", [section])[0].verified
 
 
 def test_numbered_references_resolve_without_swapping_statutes():
