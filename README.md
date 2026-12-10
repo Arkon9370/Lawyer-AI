@@ -1,181 +1,383 @@
 # Lawyer AI
 
-Lawyer AI is a single-user local application for searching Indian legal sources and asking questions about documents. It supports PDF, DOCX, TXT, JPEG, and PNG. Source search shows matching passages and where they came from. Optional model mode drafts an answer from those passages.
+A local web application for researching Indian legal materials and searching uploaded documents.
 
-## Install the release
+## Project status
 
-Download the wheel and its `SHA256SUMS` from the release folder. With [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, run these commands from the directory containing the wheel:
+Active development. Package version `0.1.0rc3`. Last updated 10 December 2026. The application baseline for this documentation is commit `ed07a24` from 4 December 2026.
 
-```text
-uv tool install --python 3.12 ./lawyer_ai-0.1.0rc3-py3-none-any.whl
-lawyer-ai doctor
-lawyer-ai serve
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Local workspace and legal source search | Completed | Started the server, ingested the demo corpus, and retrieved an indexed provision. Tests cover reviewed summaries, edition selection, and citation checks. |
+| Uploads and document search | Completed | Verified TXT upload and retrieval with a synthetic lease. PDF, DOCX, JPEG, and PNG are implemented. The installed smoke script includes PDF, DOCX, and OCR checks. |
+| Semantic and hybrid retrieval | Completed | Verified semantic setup from existing weights and hybrid retrieval of a synthetic upload. |
+| Cross-encoder reranking | Completed | A live hybrid search with the bundled reranker ranked the relevant synthetic lease first. |
+| Local Transformers generation and model catalog | Completed | Opened the catalog and generated text with a local SmolLM2-135M checkpoint. Live catalog downloads are To be confirmed. |
+| GGUF generation | In Progress | Implemented with backend tests using test doubles. Live platform and offload verification is To be confirmed. |
+| Local profiles and chat history | Completed | Verified profile sign-in and a saved conversation. Automated tests cover persistence and isolation. |
+| Online models and web search | In Progress | Implemented with mocked provider tests. Live credentialed checks are To be confirmed. |
+| Dataset management and LoRA training | In Progress | Verified the signed-in dataset workspace. Full training and adapter reuse are To be confirmed. |
+| Production corpus | Planned | The checkout contains acquired and normalized material. Production coverage, maintenance, and redistribution permissions are To be confirmed. |
+
+## Table of contents
+
+- [Project status](#project-status)
+- [Overview](#overview)
+- [Key features](#key-features)
+- [Screenshots](#screenshots)
+- [Tech stack](#tech-stack)
+- [Architecture](#architecture)
+- [Project structure](#project-structure)
+- [Prerequisites](#prerequisites)
+- [Installation and setup](#installation-and-setup)
+- [Configuration](#configuration)
+- [Running the application](#running-the-application)
+- [User guide](#user-guide)
+- [API reference](#api-reference)
+- [Testing](#testing)
+- [Troubleshooting](#troubleshooting)
+- [Roadmap](#roadmap)
+- [Contributing, licence, and acknowledgements](#contributing-licence-and-acknowledgements)
+
+## Overview
+
+Lawyer AI helps a person working with Indian legal materials locate an indexed provision, read the supporting text, or find language in their own documents. It supports individual research from a browser connected to a loopback server. Source search returns indexed wording or a reviewed summary where available. Local and online models can draft an explanation using retrieved material.
+
+Coverage depends on the indexed corpus, its editions, and any uploaded text. Demo records are placeholders. The acquired corpus is a separate collection with documented source and reuse questions. Generated explanations can contain unsupported claims, and automated citation, amount, and duration checks cover only specific failure modes. Treat results as research material and check the original source before relying on an answer.
+
+## Key features
+
+- Search indexed legal materials by keyword, semantic similarity, or a hybrid of both. Filter the legal library by edition and inspect supporting passages.
+- Extract text from PDF, DOCX, TXT, JPEG, and PNG. Tesseract supplies OCR for scanned material. Upload retrieval is scoped to the current workspace.
+- Generate with local Transformers or GGUF models, or connect to OpenAI, Anthropic, or Gemini. LangSearch can return web results separately.
+- Save conversations in a local profile. Browse available models and, with the training runtime installed, manage datasets and train local LoRA adapters.
+
+## Screenshots
+
+![Chat workspace with a question composer and answer settings](docs/images/01-chat-workspace.png)
+
+Chat with the answer settings panel on the right. All screenshots use demo data at 1440 × 900. Workflow screenshots appear in the [user guide](#user-guide).
+
+## Tech stack
+
+Version ranges below are declared in [pyproject.toml](pyproject.toml). The final column describes technical benefits.
+
+### Interface and service
+
+| Technology | Version | Used For | Why It Was Chosen |
+| --- | --- | --- | --- |
+| Python | 3.12 or later | Runtime and CLI | Provides a common runtime for the web service, ingestion, and ML libraries. |
+| HTML, CSS, JavaScript | Browser-provided | Web interface | Serves the interface without a frontend build step. |
+| FastAPI | 0.128 to below 1 | HTTP API | Supports typed request validation. |
+| Uvicorn | 0.40 to below 1 | ASGI server | Runs the local FastAPI application. |
+| Pydantic | 2.5 to below 3 | Request and data models | Validates typed boundaries. |
+| SQLite | Python runtime-provided | Local profiles and history | Stores relational data in a local file. |
+
+### Retrieval, documents, and models
+
+| Technology | Version | Used For | Why It Was Chosen |
+| --- | --- | --- | --- |
+| rank-bm25 | 0.2.2 | Keyword ranking | Scores lexical matches without a model runtime. |
+| NumPy, ONNX Runtime, Tokenizers | 1.26 to below 3, 1.23.2 to below 2, 0.22 to below 1 | Dense retrieval and CPU embedding | Support vector operations and local CPU inference. |
+| Sentence Transformers | 3 to below 7 | Custom embeddings and reranking | Supports embedding and cross-encoder models. |
+| pypdfium2, python-docx, Pillow | 5.15.2 to below 6, 1.1 to below 2, 10 to below 14 | PDF, DOCX, and image processing | Provide document extraction and rendering primitives. |
+| pytesseract, Tesseract | 0.3.10 to below 0.4, system executable | OCR | Connects image processing to a local OCR engine. |
+| PyTorch, Transformers, Accelerate | 2.5 or later, 4.40 to below 6 for inference, 1 to below 2 | Local model inference | Support model loading and hardware-specific execution. |
+| llama-cpp-python | 0.3 to below 1 | GGUF inference | Supports local quantized model files. |
+| PEFT | 0.17 to below 1 | LoRA training | Supports training and loading adapters. |
+| Hugging Face Hub | 0.34 to below 3 | Checkpoint and dataset access | Supports pinned revisions and local caching. |
+
+## Architecture
+
+### System components
+
+```mermaid
+flowchart LR
+    Browser[Browser] --> API[FastAPI]
+    API --> Pipeline[Research pipeline]
+    Pipeline --> Library[Legal index]
+    Pipeline --> Uploads[Workspace upload index]
+    Pipeline --> Models[Local or online model]
+    API --> History[(SQLite history)]
+    API --> Web[Optional LangSearch]
 ```
 
-Open <http://127.0.0.1:7860>. Use `lawyer-ai serve --port 7861` if the port is occupied. The packaged app stores data in your platform's per-user application data directory. `lawyer-ai doctor` shows the actual paths. Set `AI_LAWYER_HOME` to choose another writable workspace, and put optional runtime settings in `config.yaml` there or pass `--config`.
+FastAPI manages workspace state. The pipeline searches the configured source scope and selects a source-based result or model draft. Online models and web search use separate, opt-in request paths.
 
-The wheel installs keyword and semantic search, document ingestion, and online connections. For local answer generation or a custom embedding model, install the wheel into your own Python 3.12 virtual environment and add the appropriate runtimes there. Scanned files also require the Tesseract executable. The wheel starts with an empty legal library. Ingest documents you have permission to use with `lawyer-ai ingest --legal-corpus path/to/corpus.json`.
+### Data flow
 
-To replace a tool installation with a newer local wheel, run `uv tool install --force --python 3.12 ./path-to-new.whl`, then check `lawyer-ai --version`. The user workspace lives separately from the tool environment. The source archive supports rebuilding with `uv build`.
+```mermaid
+flowchart TD
+    Corpus[Legal records] --> Ingest[Ingestion]
+    Ingest --> Legal[Local legal index]
+    File[Uploaded file] --> Extract[Text extraction and chunking]
+    Extract --> Session[Session index]
+    Legal --> Retrieve[Retrieval]
+    Session --> Retrieve
+    Retrieve --> Result[Reviewed summary, excerpt, draft, or abstention]
+    Result --> Browser[Browser]
+    Result --> History[(Signed-in history)]
+```
 
-PDF extraction and rendering use pypdfium2, available under Apache-2.0 or BSD-3-Clause. Its upstream wheels include PDFium and its third-party license notices. Preserve those notices if you bundle the dependency into an installer. [pypdfium2 licensing](https://github.com/pypdfium2-team/pypdfium2#licensing)
+The legal index persists on disk. Uploads are indexed for the session. Signed-in history retains displayed answers and cited excerpts.
 
-## Run from a checkout
+### Main request sequence
 
-Use Python 3.12 in a `uv` virtual environment. Run these commands from the project directory on Linux, WSL, macOS, or Windows PowerShell.
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as FastAPI
+    participant P as Research pipeline
+    participant M as Model
+    B->>A: Send question and answer settings
+    A->>P: Pass question and workspace context
+    P->>P: Resolve sources and retrieval strategy
+    opt Generation is needed
+        P->>M: Generate from the selected context
+        M-->>P: Return draft
+        P->>P: Check draft against indexed evidence when enabled
+    end
+    P-->>A: Return answer and supporting sources
+    A-->>B: Return result
+```
 
-```text
+The browser selects retrieval, source scope, and answer mode for each request. The backend can return a reviewed summary, source wording, a draft, or an abstention.
+
+### Database
+
+```mermaid
+erDiagram
+    PROFILES ||--o{ LOGINS : owns
+    PROFILES ||--o{ CONVERSATIONS : owns
+    CONVERSATIONS ||--o{ TURNS : contains
+    SETTINGS {
+        text name PK
+        blob value
+    }
+```
+
+Profiles own logins and conversations. Conversations contain turns. Application settings have a separate table. [Architecture guide](docs/ARCHITECTURE.md)
+
+## Project structure
+
+| Path | Purpose |
+| --- | --- |
+| [app/](app/) | Web service, CLI entry point, and static interface. |
+| [core/](core/), [legal/](legal/), [safety/](safety/) | Configuration, research pipeline, legal lookup, and output checks. |
+| [documents/](documents/), [rag/](rag/) | Extraction, chunking, indexing, retrieval, and reranking. |
+| [memory/](memory/), [models/](models/), [training/](training/) | History, model runtimes, providers, and adapter jobs. |
+| [configs/](configs/), [data/](data/) | Default configuration, demo data, and acquisition records. |
+| [evaluation/](evaluation/), [tests/](tests/) | Benchmarks, test cases, and smoke checks. |
+
+## Prerequisites
+
+Install Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/). Use Git for checkout-based setup. Git LFS is needed to retrieve selected large tracked assets. OCR requires Tesseract on the system path. Base keyword search runs without GPU dependencies. Model, embedding, and training runtimes require additional packages and may require model downloads. Review checkpoint sizes before fetching large assets. [Tesseract installation guide](https://tesseract-ocr.github.io/tessdoc/Installation.html)
+
+## Installation and setup
+
+1. Obtain the project checkout or a source archive, then open a terminal in its root directory. Release artifact availability is To be confirmed.
+2. Follow the commands for your platform. Linux x86-64 was tested with an existing environment and demo workspace. I also installed the checkout in a fresh Linux virtual environment using cached packages. Fresh-machine setup and native Windows, WSL 2, and macOS are To be confirmed.
+3. Add optional dependencies only for the workflow you intend to use.
+
+### Linux, macOS, and WSL 2
+
+On WSL 2, open a Linux shell inside the distribution. On Linux and macOS, use the local shell.
+
+```bash
 uv venv --python 3.12 .venv
 uv pip install -r requirements.txt
-uv run --no-project python serve.py
+.venv/bin/python --version
 ```
 
-Open <http://127.0.0.1:7860>. Use `serve.py --port 7861` if port 7860 is occupied. Press Ctrl+C in the server terminal to stop the app. If the environment is already activated, run `python serve.py` directly.
+### Native Windows
 
-Use **Answer settings** to choose the answer mode, retrieval method, and source scope for your next question. On desktop, the panel stays below the header and scrolls independently of the conversation. On smaller screens, use the **Settings** button in the header to open the scrollable drawer. Select a result's source button to inspect the indexed passage.
+Run from PowerShell.
 
-Source Search gives a short reviewed summary for selected statutory questions and focused excerpts for other matches. Model modes can draft an answer from retrieved material. A draft with an unmatched legal citation or a time limit absent from the sources gives way to the indexed excerpts. Web results appear separately. With retrieval off, model output has no indexed source check.
+```powershell
+uv venv --python 3.12 .venv
+uv pip install -r requirements.txt
+.\.venv\Scripts\python.exe --version
+```
 
-The base install supports keyword search without a GPU, PyTorch, or model downloads. `requirements.txt` installs the project from the checkout using the dependencies in `pyproject.toml`. Install optional features as needed.
+### Optional features and wheel installation
 
-| Feature | Install from the project directory |
+| Feature | Command from the checkout |
 | --- | --- |
-| Local Transformers inference | `uv pip install ".[models]"` |
+| Transformers inference | `uv pip install ".[models]"` |
 | Custom embeddings and reranking | `uv pip install ".[retrieval]"` |
-| LoRA fine-tuning | `uv pip install ".[training]"` |
-| GGUF inference with the default CPU build | `uv pip install ".[gguf]"` |
-| Tests | `uv pip install ".[test]"` |
+| LoRA training | `uv pip install ".[training]"` |
+| GGUF inference | `uv pip install ".[gguf]"` |
+| Test suite | `uv pip install ".[test]"` |
 
-Scanned PDFs and images need the Tesseract executable on your PATH. Run `tesseract --version` to check it. [Tesseract installation guide](https://tesseract-ocr.github.io/tessdoc/Installation.html)
+Use a [PyTorch build for your platform](https://pytorch.org/get-started/locally/) where specific acceleration is needed. CUDA quantization with Transformers requires bitsandbytes. For GGUF offload, consult the [llama-cpp-python installation guide](https://llama-cpp-python.readthedocs.io/en/latest/#installation).
 
-## Load sources
+If you already have the release wheel and its `SHA256SUMS`, verify the checksum before installing. Build locally with `uv build` if you have the source. A wheel installation starts with an empty legal library and stores data in the per-user application directory.
 
-You can upload a document and search it in the same session. Retrieval starts **Off**. Select **Keyword search** under **Retrieval (RAG)**, then try “What is the termination notice period in my document?” Browser uploads and conversation context belong to the current session. Refreshing the page starts a fresh session.
-
-To enable legal search, ingest one or more UTF-8 JSON files containing legal records, then start or restart the server. Each record needs a stable `document_id` and `text`. Include `title`, `section`, `subsection`, `clause`, jurisdiction, effective dates, status, and the official `source_url` as applicable. See the [sample format](data/legal/sample_corpus.json).
-
-```text
-uv run --no-project python ingest.py --legal-corpus path/to/verified-corpus.json
-uv run --no-project python serve.py
+```bash
+uv tool install --python 3.12 ./lawyer_ai-0.1.0rc3-py3-none-any.whl
+lawyer-ai doctor
 ```
 
-The repository ships placeholder records for testing. For a demo, use `data/legal/sample_corpus.json` in the ingestion command and search for “Section 318 BNS”. The UI labels the demo corpus. Before using the app for actual legal research, replace the demo index with a verified corpus from official sources.
+### Docker
 
-```text
-uv run --no-project python ingest.py --replace --legal-corpus path/to/verified-corpus.json
-```
+The repository provides no Dockerfile or Compose setup. Docker deployment support is To be confirmed.
 
-Ingestion updates legal records that share a chunk identifier. Use `--replace` to remove records no longer in the input or rebuild after changing embedding models. The resulting index is stored locally under `indexes/legal/`. Only use index files you generated and control. The on-disk index uses Python pickle.
+## Configuration
 
-### Local official corpus
+| Name | Required | Default | Description |
+| --- | --- | --- | --- |
+| `AI_LAWYER_HOME` | No | Checkout root in source mode, platform user-data directory for an installed package | Overrides the workspace root. |
+| `AI_LAWYER_CONFIG` | No | Workspace `config.yaml`, then checkout defaults when applicable | Selects a YAML file. An explicit `--config` takes precedence. |
+| `LANGSEARCH_API_KEY` | Only for host-configured web search | Unset | Supplies a LangSearch key when a request does not provide one. |
+| `HF_HUB_OFFLINE` | No | Unset | Set to `1` to use the Hugging Face Hub client's offline mode with available local files. |
 
-The [acquisition manifest](data/acquired_sources.json) records the editions, origins and checksums of the nine local PDFs. With those files in `data/legal/local/`, rebuild the provision index with:
+See [default configuration](configs/default.yaml). Relative configured paths resolve from the YAML file. To force CPU for a configured local model, set `model.device: cpu`. Transformers supports `auto` selection from CUDA, Apple MPS, and CPU where available. GGUF uses its own runtime. For a local checkpoint, set `model.base_model` to its snapshot directory or `model.gguf_path` to the file. [Pinned checkpoints and their licences](data/model_snapshots.json)
 
-```text
-python -m legal.normalize_official
-python ingest.py --replace --legal-corpus data/legal/local/official_corpus.json data/legal/reviewed_provisions.json
-```
+## Running the application
 
-The [reviewed provisions](data/legal/reviewed_provisions.json) add selected sources on motor vehicles, education, income tax, labour, disability employment protections, waste and air pollution, and prenatal diagnostic testing. Each entry links to an official source. The workspace displays these entries as summaries.
+1. From the checkout, run the app using the environment created during setup.
 
-The [extraction report](data/legal/normalization_report.json) lists provision counts and any withheld spans. The index covers numbered sections, constitutional articles, and the Preamble. Consult the PDFs for schedules, state variations, and publisher notes. **Legal editions** in Advanced settings lets you filter the current and historical collections. The default uses a named historical Act when the question explicitly mentions it. This selection does not determine which law applies to a particular event.
+   ```bash
+   uv run --no-project python serve.py
+   ```
 
-Git records the acquired PDFs, normalized corpus, audited training dataset, legal index, and checkpoint snapshots. The PDFs, index and model weights use Git LFS. Use `git lfs pull` after fetching a revision from a remote that contains these objects. Release archives exclude these assets. The inventory and acquisition manifests record the reuse questions that remain before distributing the source files or a populated index to customers.
+   For an installed wheel, run `lawyer-ai serve`. Both entry points accept `--config` and `--port`. The server defaults to loopback port 7860.
+2. Open [the local workspace](http://127.0.0.1:7860/). Confirm the header shows **Local**.
+3. Press Ctrl+C in the server terminal to stop it.
 
-### Training data review
+## User guide
 
-The [T01 audit](data/training/T01.audit.json) covers the pinned MIKE dataset. Reproduce it with `python -m training.audit data/training/local/T01.jsonl`. Its publisher declares CC BY 4.0. The audit found limited source links and repetitive responses in the linked subset. The Training screen reports the hold on factual fine-tuning and the approved row count.
+### Search a legal provision
 
-### Fine-tune a local model
+1. In an empty demo workspace, ingest the sample corpus before starting the server. Point `AI_LAWYER_HOME` at a new writable directory to keep demo data separate from your legal index.
 
-Install the training extra in the app environment with `uv pip install ".[training]"`. If using NVIDIA acceleration, install a CUDA-enabled PyTorch build appropriate for your system. Sign in to a local profile, open **Training**, and choose a dataset. You can try the synthetic contract-clause exercise, import your own JSONL file, or search public Hugging Face datasets and import a compatible file.
+   ```bash
+   uv run --no-project python ingest.py --legal-corpus data/legal/sample_corpus.json
+   ```
 
-Use **Models** to download a supported small base model if needed. Select the dataset, model, and training settings, then click **Start fine-tuning**. The app groups related examples into the same split, trains LoRA weights on the answer tokens, and reports held-out loss before and after training. This measures fit to that dataset. The synthetic exercise verifies the workflow on fictional clauses.
+2. In Answer settings, choose **Source search**, **Keyword search**, and **Legal library only**. Retrieval defaults to **Off**. On a smaller screen, open Answer settings from the **Settings** button.
+3. Ask “What does Section 318 of the BNS say?” Expect a demo-marked excerpt with a source button. Select that button to inspect the indexed wording.
 
-Use **Use in Chat** to load a completed adapter with its base model. Imported datasets live under `data/training/profiles/` and adapters and job reports under `models_store/training/` within the configured workspace. Jobs can be cancelled, and a restart preserves completed adapters and marks unfinished runs interrupted. Remote search and import contact Hugging Face. Fine-tuning runs locally.
+![Statutory lookup with a demo-marked source excerpt](docs/images/02-legal-source-search.png)
 
-## Configure model inference
+![Opened source detail showing provenance and indexed wording](docs/images/03-source-passage.png)
 
-The [checkpoint manifest](data/model_snapshots.json) records the versions stored in `models_store/checkpoints/`, including upstream revisions, licenses, and SHA-256 checksums. To load a stored generation checkpoint directly, set `model.base_model` to its snapshot folder in your configuration.
+### Search an uploaded document
 
-The **Models** page detects system RAM, available disk space, and NVIDIA VRAM when visible to the host. It offers a searchable catalog of pinned open-weight checkpoints, including small language models. The catalog shows the license, checkpoint size, and estimated fit. Use **Download** to cache a checkpoint, then **Use model** to select it for chat. Fit estimates use the current memory reported to the server and can change if other applications or models are running.
+1. Open **Documents** and select **Upload files**, or choose **Attach** in Chat. Use a TXT fixture containing “The tenancy agreement requires thirty calendar days of written termination notice.”
+2. Confirm the file appears under uploads. In Chat, select **Source search**, **Keyword search**, and **My uploads only**.
+3. Ask about the termination notice in the document. Expect the matching wording with a source button for the uploaded file.
 
-To use your own checkpoint, place a Transformers safetensors model folder or a GGUF file in the model directory shown in **Models** and refresh the catalog. Install the runtime appropriate to the checkpoint. Catalog downloads use Hugging Face. Previously installed models run from local files.
+![Documents screen with the indexed demo legal library](docs/images/04-documents-library.png)
 
-Save a YAML file such as `local.yaml` in the project directory. Pass `--config local.yaml` to `serve.py`, `ingest.py`, and `evaluate.py` as applicable, or set `AI_LAWYER_CONFIG` for all three. Explicit local file paths are relative to the configuration file unless absolute. The [default config](configs/default.yaml) lists the retrieval and server settings.
+![Uploads view listing the synthetic lease](docs/images/05-document-upload.png)
 
-### PyTorch on CPU, NVIDIA CUDA, or Apple Silicon
+![Chat result quoting the synthetic lease notice clause](docs/images/06-document-answer.png)
 
-Install the [PyTorch build for your system](https://pytorch.org/get-started/locally/) in the same virtual environment, then install the model runtime.
+### Save and reopen a conversation
 
-```text
-uv pip install ".[models]"
-```
+1. Open **History**, then create or sign in to a local profile.
+2. Ask a demo question in Chat. Return to **History** and select the saved conversation. Expect the displayed answer and previously cited excerpts to reopen.
+3. Reattach files after switching conversations or reloading if you need to search them again.
 
-```yaml
-answer_mode: model
-model:
-  base_model: HuggingFaceTB/SmolLM2-360M-Instruct
-  device: auto
-  quantization: none
-  max_new_tokens: 256
-```
+![History screen with the local profile form and empty credential fields](docs/images/07-profile-sign-in.png)
 
-`auto` selects CUDA, Apple MPS, or CPU based on PyTorch availability. You can set the device directly. The example uses a [small general-purpose model](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct) for testing the setup. Choose a checkpoint that fits your available RAM or VRAM. A Hugging Face model ID may trigger a first-use download. For an offline setup, download the model in advance and set `base_model` to its local folder. For CUDA 4-bit or 8-bit inference, install `bitsandbytes` and set `quantization` to `4bit` or `8bit`. To use an existing LoRA adapter, install `peft` and set `adapter_dir` to the local adapter directory.
+![History view showing a saved synthetic conversation](docs/images/08-saved-history.png)
 
-### GGUF on CPU or NVIDIA GPU
+### Select and use a local model
 
-When the imported `Qwen3-4B-Q4_K_M.gguf` checkpoint is available and fits the hardware, a new workspace starts in **Local model** mode with Qwen3 selected. You can switch models or modes in Answer settings.
+1. Install the relevant runtime. Open **Models**, choose an installed compatible checkpoint, and select **Use model**. A download can be large. The model inventory reports size and estimated fit.
+2. Ask a question that needs local generation. The local model selector reports loading and readiness. With retrieval enabled, a draft can fall back to indexed wording if the app cannot verify its claims with the available checks.
+3. For a basic check, set retrieval to **Off**, select a local model, and ask for the capital of France. Expect a model draft without indexed sources.
 
-Install [llama-cpp-python](https://llama-cpp-python.readthedocs.io/en/latest/#installation) for your platform. Use a CUDA-enabled build for NVIDIA offload. Put a local instruct GGUF file directly in the model directory to select it in **Models**, or set its path in the server configuration. Use `device: cpu` to force CPU inference.
+![Model catalog with installed checkpoints and hardware estimates](docs/images/09-model-catalog.png)
 
-```yaml
-answer_mode: model
-model:
-  gguf_path: ./models_store/model.gguf
-  max_new_tokens: 256
-```
+The local model directory was hidden for this capture.
 
-### Semantic and hybrid retrieval
+![Local answer settings showing that the selected model is ready](docs/images/10-local-model-ready.png)
 
-In **Answer settings**, click **Enable semantic search**. The app uses the pinned [English MiniLM model](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/tree/1110a243fdf4706b3f48f1d95db1a4f5529b4d41) on NVIDIA CUDA when CUDA-enabled PyTorch and Transformers are installed. Otherwise it uses the [CPU ONNX model](https://huggingface.co/Qdrant/all-MiniLM-L6-v2-onnx/tree/d13954661f83248295ba75c1ed411eef3b7b936e). The first setup may download about 90 MB. Later setups reuse the saved legal embeddings when the source text and model revision match. Keyword search remains available during setup. Choose **Semantic search** to search by meaning or **Hybrid search** to combine keyword and semantic rankings. The app embeds uploads locally when you search them.
+![Local model answer to the demo question with retrieval off](docs/images/11-local-model-answer.png)
 
-To use a custom embedding model or reranker, install `sentence-transformers` with your selected PyTorch build and configure them in YAML.
+The [SmolLM2-360M model card](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct) describes the default Transformers checkpoint configured for model mode.
 
-```yaml
-retrieval:
-  embedding_model: sentence-transformers/all-MiniLM-L6-v2
-  reranker_model: cross-encoder/ms-marco-MiniLM-L6-v2
-```
+### Enable semantic retrieval and reranking
 
-With the retrieval extra installed, the checkout detects the bundled MiniLM cross-encoder. Enable it under **Advanced settings → Reranker**. **Hybrid search** combines keyword and semantic rankings with reciprocal rank fusion before the cross-encoder reranks the candidates. Direct provision lookups and reviewed answers have their own lookup paths. Use `ingest.py --replace` with a custom embedding model to persist its legal embeddings. After caching model files, set `HF_HUB_OFFLINE=1` to force offline operation.
+1. In **Answer settings**, choose **Enable semantic search**. Wait for the embeddings-ready status. Setup uses bundled weights when available or may download model files.
+2. Select **Semantic search** or **Hybrid search**. Hybrid search combines keyword and semantic rankings with reciprocal rank fusion.
+3. With the retrieval extra and a configured or detected checkpoint, select **Cross-encoder** under **Advanced settings**. It reranks eligible candidates. Reviewed answers and exact provision lookup may use dedicated paths.
 
-With `answer_mode: model` configured, select **Local model** to generate a draft for broader questions. Reviewed questions can return a curated summary. Other grounded model requests ask the model to explain the retrieved passages, including direct provision and document questions. The local model selector shows when the selected model is loading or ready. Drafts with unsupported citations, time periods, or monetary amounts fall back to indexed wording. Choose **Off** under retrieval to generate without indexed sources. Temperature and output token limits apply to generation. In **Advanced settings**, set how many candidates each enabled retrieval method scores, how many passages can be returned, and the minimum score required to return matches. Set document chunk size and overlap in words before uploading. Upload the same file again to rebuild its chunks with the new settings.
+![Answer settings showing embeddings ready and Hybrid search selected](docs/images/12-semantic-retrieval.png)
 
-### Online providers
+The semantic runtime uses pinned MiniLM checkpoints for [CUDA](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/tree/1110a243fdf4706b3f48f1d95db1a4f5529b4d41) and [CPU ONNX](https://huggingface.co/Qdrant/all-MiniLM-L6-v2-onnx/tree/d13954661f83248295ba75c1ed411eef3b7b936e).
 
-Choose **Online model** and select OpenAI, Anthropic, or Gemini. Enter a provider API key and use **Test & list models**, or enter a model ID directly if your key has restricted model-list permissions. The provider bills usage to that key's account. OpenAI generation uses provider-managed sampling.
+![Advanced settings showing Cross-encoder reranking selected](docs/images/15-reranker-selected.png)
 
-The app keeps the key in the active tab and sends it with each authenticated request to the selected provider. It sends the question, applicable recent conversation, and any selected retrieval passages. Uploaded excerpts require a separate opt-in and are excluded from later online requests when sharing is off. **Clear key** clears the provider fields in the tab.
+### Connect an online provider or search the web
 
-### Web search
+1. For an online model, choose **Online model**, select OpenAI, Anthropic, or Gemini, and enter an API key. Use **Test & list models** or enter a model ID. The provider bills the key owner.
+2. To search the web, turn on **Search the web**. Use a LangSearch key or ask the operator to configure one. **Web search terms** can override the question sent to LangSearch.
+3. Expect provider-generated text or separate web links. Online models receive the question, applicable recent context, and selected passages. Sharing retrieved upload excerpts requires explicit permission. Use **Clear key** to remove the key from the tab.
 
-Turn on **Search the web** in **Answer settings** and enter a LangSearch API key, or set `LANGSEARCH_API_KEY` in the server environment before starting the app. Use **Web search terms** to send a narrower query. When the field is blank, LangSearch receives your current question. Web results appear separately from indexed legal citations and model answers. To see web results alone, select **Source search** and set **Retrieval (RAG)** to **Off**. [LangSearch API](https://docs.langsearch.com/reference/search-api-guide)
+Screenshot pending: live online model and web search results using an approved demo account. [LangSearch API guide](https://docs.langsearch.com/reference/search-api-guide)
 
-## Local data and verification
+### Open the training workspace
 
-The server binds to loopback. Open **History** to create a local profile or sign in. Signed-in chats are saved to SQLite under the configured `conversations_dir` and remain available after a server restart. **New research** starts a fresh chat and keeps earlier chats in History. A guest chat lasts for the current browser session.
+1. Install the training extra, sign in, and open **Training**. Choose the synthetic contract-clause dataset or import compatible JSONL.
+2. Choose an eligible installed base model and training settings. **Start fine-tuning** queues a local LoRA job. A completed job reports held-out loss before and after training, which measures dataset fit.
+3. Use **Use in Chat** to select a completed adapter. Dataset imports and job artifacts are stored in the local workspace. A restart marks unfinished runs interrupted.
 
-Saved chats include the questions, answers, and cited excerpts. API keys stay out of history. The database uses local filesystem permissions. Attachments themselves are extracted in temporary storage and searchable only in the current workspace; signed-in users need to reattach files after switching chats or reloading.
+![Signed-in Training workspace with the synthetic dataset workflow](docs/images/13-training-workspace.png)
 
-Run the tests and the sample retrieval benchmark with these commands.
+![Training form showing the synthetic dataset and local fine-tuning settings](docs/images/14-training-dataset.png)
 
-```text
+Screenshot pending: completed training job and adapter selection in Chat. A full training run is To be confirmed.
+
+## API reference
+
+The browser uses a local JSON API. Start with `POST /api/session` and pass the returned token as `X-Workspace` on workspace requests. Profile routes use a session cookie. The table lists the principal routes. [Route definitions and request fields](app/web.py)
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /api/session`, `DELETE /api/session` | Create or close a workspace session. |
+| `POST /api/answer` | Submit a question, answer mode, retrieval strategy, and source scope. |
+| `POST /api/documents` | Upload and index a document using multipart form data. |
+| `GET /api/models`, `GET /api/model-loading` | Retrieve the model catalog or loading state. |
+| `GET /api/retrieval/semantic`, `POST /api/retrieval/semantic` | Read status or start semantic setup. |
+| `POST /api/profiles`, `POST /api/login`, `DELETE /api/login` | Register, sign in, or sign out. |
+| `GET /api/history`, `POST /api/history/{identifier}/open` | List or reopen saved conversations. |
+| `POST /api/providers/connection` | Check a provider connection and list models. |
+| `GET /api/training`, `POST /api/training/jobs` | View the training workspace or queue a job. |
+
+## Testing
+
+```bash
 uv pip install ".[test]"
 uv run --no-project python -m pytest -q
 uv run --no-project python evaluate.py
 ```
 
-Use `python -m evaluation.answer_quality --output answer-evaluation.json` from a checkout with the official library indexed and the preview running on port 7869. It tests keyword, semantic, hybrid, and retrieval-off configurations against labeled questions and records the actual responses. Use `--cases evaluation/indian_law_holdout.json` for the separate challenge set. The factual score checks required phrases and should be paired with reading the answers for accuracy and tone.
+The audit passed 49 tests on Linux. The retrieval benchmark uses the sample corpus and placeholder labels. The [installed smoke script](tests/smoke_installed.py) is intended for a wheel installed outside the checkout. For an indexed running app, use the [answer-quality evaluator](evaluation/answer_quality.py) with a suitable `--url` and `--output`. The [holdout cases](evaluation/indian_law_holdout.json) provide a separate question set. Phrase checks support review and should be paired with reading the answers and checking their sources.
 
-The project ships no trained legal adapter or verified production corpus. The sample evaluation checks retrieval wiring on placeholder data. Evaluate any deployed corpus and model on representative labeled queries before relying on them for legal research.
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Page fails to connect | Confirm the server terminal is running and the browser port matches `--port`. |
+| Source search prompts for a retrieval method | Select Keyword, Semantic, or Hybrid search, or enable web search. |
+| Legal library is empty | Ingest a supported corpus, then restart the server. Use `--replace` only when rebuilding or replacing the existing index. |
+| A scanned document has no searchable text | Verify Tesseract with `tesseract --version` and check source image quality. |
+| A model is unavailable or cannot fit | Check the runtime, model files, and available RAM or VRAM. Reduce the requested output length if the prompt exceeds the model context window. |
+| Semantic setup or reranking is unavailable | Check model files and the server logs. For reranking, verify that the retrieval extra and a complete checkpoint are available. |
+| A large asset contains only a Git LFS pointer | Check Git LFS and the object sizes before fetching the needed files. |
+
+## Roadmap
+
+Current milestones, owners, and target dates are To be confirmed. Historical project notes identified a versioned legal corpus, multilingual retrieval and OCR, document comparison, and model benchmarking as future work. Production corpus coverage and full adapter evaluation remain open.
+
+## Contributing, licence, and acknowledgements
+
+**Contributing.** The maintainer’s contribution process and support channel are To be confirmed. The [test commands](#testing) and [architecture guide](docs/ARCHITECTURE.md) describe how to validate changes locally.
+
+**Licence.** The project licence is To be confirmed. Dependency, model, dataset, and corpus terms are separate. Preserve applicable third-party notices when distributing a bundle. pypdfium2 is available under Apache-2.0 or BSD-3-Clause, and its upstream wheels include PDFium and third-party notices. [pypdfium2 licensing](https://github.com/pypdfium2-team/pypdfium2#licensing)
+
+**Acknowledgements.** The initial project history credits the ChatLawyerAI and Gemini-based multimodal RAG prototypes. The [acquisition manifest](data/acquired_sources.json), [normalization report](data/legal/normalization_report.json), [source inventory](data/source_inventory.csv), and [checkpoint manifest](data/model_snapshots.json) record upstream sources and revisions. The [T01 audit](data/training/T01.audit.json) attributes the MIKE dataset to its publisher under CC BY 4.0 and documents the hold on factual fine-tuning. Reproduce the audit with `python -m training.audit data/training/local/T01.jsonl` when the pinned dataset is available. [Reviewed provisions](data/legal/reviewed_provisions.json)
