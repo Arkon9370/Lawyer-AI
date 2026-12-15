@@ -218,9 +218,62 @@ uv tool install --python 3.12 ./lawyer_ai-0.1.0rc3-py3-none-any.whl
 lawyer-ai doctor
 ```
 
+### Standalone downloads
+
+Choose the matching x64 archive from GitHub Releases when a release is available. Extract the entire archive and keep the executable beside its bundled files. Python, Node, and the CUDA Toolkit are unnecessary at runtime.
+
+| Asset suffix | Use |
+| --- | --- |
+| `windows-x64-cpu.zip` | Windows x64 with CPU inference. |
+| `windows-x64-cuda.zip` | Windows x64 with a compatible NVIDIA driver. Can use CPU when CUDA is unavailable. |
+| `linux-x64-cpu.tar.gz` | Linux x86-64 with CPU inference. |
+| `linux-x64-cuda.tar.gz` | Linux x86-64 with a compatible NVIDIA driver. Can use CPU when CUDA is unavailable. |
+
+Linux targets glibc 2.35 or later, using Ubuntu 22.04 as the build baseline. Windows targets 64-bit Windows 10 or 11. The base workspace uses less memory than local generation. Allow several gigabytes of free RAM and disk for small models, and check the model catalog's fit estimate before downloading a checkpoint. CUDA archives occupy multiple gigabytes and weights need separate storage. For CUDA, use a driver from branch **R595** or later that supports your GPU. NVIDIA lists **595.45.04** as the Linux driver for CUDA 13.2 GA and provides Windows R595 drivers such as **595.79**. The R580 branch offers limited CUDA 13.x minor-version compatibility. [NVIDIA CUDA driver table](https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/index.html#cuda-driver) · [Windows R595 driver](https://www.nvidia.com/download/driverResults.aspx/265442/en-us/1000/)
+
+Before extracting, download `SHA256SUMS.txt` and verify the files for the selected platform and variant. Replace the example filename with the release asset name.
+
+```bash
+grep -F '  lawyer-ai-v1.0.0-linux-x64-cpu.tar.gz' SHA256SUMS.txt | sha256sum -c -
+```
+
+```powershell
+$checks = Get-Content .\SHA256SUMS.txt | Where-Object { $_ -like '*  lawyer-ai-v1.0.0-windows-x64-cpu.zip*' }
+if (!$checks) { throw 'No matching checksums' }
+foreach ($line in $checks) {
+    $expected, $name = $line -split '  ', 2
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash -ine $expected) {
+        throw "Checksum mismatch for $name"
+    }
+}
+```
+
+If an archive is split, download and verify every part. Concatenate them in numeric order. The release notes include the exact commands for each split asset.
+
+```bash
+cat lawyer-ai-v1.0.0-linux-x64-cuda.tar.gz.part[0-9][0-9][0-9] > lawyer-ai-v1.0.0-linux-x64-cuda.tar.gz
+tar -xzf lawyer-ai-v1.0.0-linux-x64-cuda.tar.gz
+./lawyer-ai/lawyer-ai
+```
+
+```powershell
+$archive = 'lawyer-ai-v1.0.0-windows-x64-cuda.zip'
+$out = [IO.File]::Create((Join-Path (Get-Location) $archive))
+try {
+    Get-ChildItem -File "$archive.part???" | Sort-Object Name | ForEach-Object {
+        $part = $_.OpenRead()
+        try { $part.CopyTo($out) } finally { $part.Dispose() }
+    }
+} finally { $out.Dispose() }
+tar.exe -xf $archive
+.\lawyer-ai\lawyer-ai.exe
+```
+
+For a single archive, extract it directly and run the same executable. Windows SmartScreen or antivirus may warn about unsigned executables. Verify the checksum and your trusted release source before opening one. Tesseract remains a system prerequisite for OCR. Standalone builds include the Torch runtime. GGUF requires the separate llama-cpp-python runtime available with the source installation. Build instructions and release checks are in [RELEASING.md](RELEASING.md).
+
 ### Docker
 
-The repository provides no Dockerfile or Compose setup. Docker deployment support is To be confirmed.
+The [Docker guide](DOCKER.md) covers the CPU image, persistent workspace storage, and the optional GPU overlay.
 
 ## Configuration
 
@@ -244,6 +297,24 @@ See [default configuration](configs/default.yaml). Relative configured paths res
    For an installed wheel, run `lawyer-ai serve`. Both entry points accept `--config` and `--port`. The server defaults to loopback port 7860.
 2. Open [the local workspace](http://127.0.0.1:7860/). Confirm the header shows **Local**.
 3. Press Ctrl+C in the server terminal to stop it.
+
+### Run an extracted standalone release
+
+Run `lawyer-ai.exe` on Windows or `./lawyer-ai` from the extracted directory on Linux. The app starts on loopback and opens the default browser after the health check. The preferred port is 8000. If occupied, the app selects a free port and prints its URL. The checkout and installed Python CLI continue to use their documented launch commands.
+
+| Flag | Purpose |
+| --- | --- |
+| `--port NUMBER` | Change the preferred port. The `LAWYER_PORT` environment variable provides the default override. Pass `0` to select a free port. |
+| `--no-browser` | Start the server and print its URL. |
+| `--device auto\|cpu\|cuda` | Choose the local device preference. Automatic selection uses CUDA if PyTorch can access it, with CPU fallback. |
+| `--models-dir PATH` | Use a different directory for imported models. |
+| `--config PATH` | Load a YAML configuration file. |
+| `--version` | Print the standalone build version. |
+| `--selftest` | Verify the server, frontend assets, and tiny offline CPU inference, then exit. |
+
+The standalone app writes data, configuration, logs, and caches under `%LOCALAPPDATA%\LawyerAI` on Windows or `~/.local/share/LawyerAI` on Linux by default. `AI_LAWYER_HOME` selects another writable workspace. The app log is `lawyer-ai.log` in that workspace.
+
+The bundles contain neither model weights nor the legal corpus. On the first online launch with default model settings, the standalone app queues the smallest catalog checkpoint, SmolLM2-135M, in the background. It downloads approximately 269 MB of weights, reports progress in **Models**, and checks the weight SHA-256. Set `HF_HUB_OFFLINE=1` before launching to skip this download and use compatible cached or imported weights. If the download fails, the workspace can still open and the **Models** page can retry it. Use the separate ingestion workflow to add legal material.
 
 ## User guide
 

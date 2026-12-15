@@ -1,0 +1,10 @@
+FROM ghcr.io/astral-sh/uv:0.13.12 AS uv
+
+FROM ubuntu:22.04
+ENV UV_PYTHON_INSTALL_DIR=/opt/python
+RUN apt-get update && apt-get install -y --no-install-recommends binutils ca-certificates libquadmath0 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=uv /uv /usr/local/bin/uv
+RUN uv python install 3.12.16
+WORKDIR /src
+ENTRYPOINT ["uv", "run", "--no-project", "--python", "3.12.16", "python", "scripts/build.py"]
