@@ -1,0 +1,106 @@
+{
+  "approved_training_rows": 0,
+  "attribution": "MIKE High-Signal Indian Legal Triage Dataset, itsalloverig, 2026",
+  "contact_pattern_counts": {},
+  "counts": {
+    "blank_core_text": 0,
+    "citation_required_without_official_url": 4166,
+    "declared_groups": 7982,
+    "distinct_normalized_prompts": 8873,
+    "distinct_official_url_responses": 6,
+    "exact_normalized_duplicate_rows": 0,
+    "invalid_group_id": 0,
+    "marked_citation_required": 4166,
+    "numbered_citation_in_response": 60,
+    "numbered_citation_without_official_url": 0,
+    "prompts_across_declared_groups": 0,
+    "prompts_with_multiple_responses": 760,
+    "rows": 10913,
+    "rows_with_contact_pattern": 0,
+    "rows_with_official_source_url": 120,
+    "rows_with_source_text": 4286,
+    "rows_with_source_url": 120
+  },
+  "dataset": "MIKE High-Signal Indian Legal Triage Dataset",
+  "decision": "Hold for factual fine-tuning",
+  "inventory_id": "T01",
+  "limitations": [
+    "The audit checks the pinned file, structure, metadata, duplicate and conflicting responses, and contact-like patterns. It does not certify ownership, legal accuracy, or absence of personal data.",
+    "The publisher describes synthetic or user-owned examples and official-source paraphrases. A source URL does not establish that every claim in the response is supported.",
+    "The source-linked rows cover three criminal-transition provisions and reuse a small number of completions. They cannot provide a broad, independent held-out evaluation."
+  ],
+  "official_source_urls": {
+    "https://www.indiacode.nic.in/show-data?abv=CEN&statehandle=123456789/1362&actid=AC_CEN_5_23_00048_2023-45_1719292564123&sectionId=90723&sectionno=358&orderno=358&orgactid=AC_CEN_5_23_00048_2023-45_1719292564123": 43,
+    "https://www.indiacode.nic.in/show-data?abv=CEN&statehandle=123456789/1362&actid=AC_CEN_5_23_00049_2023-47_1719292804654&sectionId=90937&sectionno=170&orderno=170&orgactid=AC_CEN_5_23_00049_2023-47_1719292804654": 39,
+    "https://www.indiacode.nic.in/show-data?abv=CEN&statehandle=123456789/1362&actid=AC_CEN_5_23_00049_202346_1719552320687&sectionId=91514&sectionno=531&orderno=531&orgactid=AC_CEN_5_23_00049_202346_1719552320687": 38
+  },
+  "publisher_declared_labels": {
+    "legal_area": {
+      "arbitration": 1003,
+      "banking_ibc": 298,
+      "company": 869,
+      "constitutional": 243,
+      "consumer": 554,
+      "contract": 755,
+      "criminal": 1012,
+      "criminal_law": 43,
+      "criminal_procedure": 38,
+      "data_privacy_cyber": 722,
+      "employment": 1104,
+      "environment": 355,
+      "evidence_law": 39,
+      "family": 357,
+      "ip_law": 1075,
+      "motor_vehicle": 273,
+      "property": 982,
+      "tax_gst": 1191
+    },
+    "license_status": {
+      "user_confirmed_cc_by_4_0": 10913
+    },
+    "original_license": {
+      "CC BY 4.0": 10913
+    },
+    "original_provenance": {
+      "authored_paraphrase_from_official_india_code_and_pib_sources": 120,
+      "synthetic_chatgpt_generated_for_training; not a substitute for official legal sources; included_from_local_v2_baseline": 720,
+      "synthetic_curated_v3_30000_final; based on NyayaTriage design and HF candidate research metadata; not a substitute for verified legal sources": 2709,
+      "synthetic_curated_v3_generated_from_nyayatriage_design; external HF candidates researched but raw rows not included in this sandbox": 7364
+    },
+    "provenance_status": {
+      "declared_in_source": 10793,
+      "official_source_paraphrase": 120
+    },
+    "task_type": {
+      "anti_hallucination_v3": 1381,
+      "business_compliance_triage": 36,
+      "business_compliance_triage_v3": 374,
+      "clarifying_questions": 14,
+      "contract_clause_triage": 28,
+      "contract_clause_triage_v3": 339,
+      "court_order_summary_v3": 981,
+      "criminal_transition_triage": 120,
+      "document_checklist": 29,
+      "evidence_matrix": 286,
+      "forum_routing": 13,
+      "ip_startup_triage_v3": 200,
+      "issue_triage_structured": 112,
+      "legal_area_classification": 15,
+      "legal_area_classification_v3": 368,
+      "legal_safety_guardrail": 1,
+      "legal_triage_v3": 2078,
+      "notice_response_triage": 7,
+      "remedy_forum_strategy_v3": 493,
+      "remedy_routing": 44,
+      "research_memo_outline_v3": 809,
+      "source_grounded_qa": 134,
+      "source_grounded_qa_v3": 1978,
+      "source_insufficiency_detection": 1,
+      "statutory_source_grounded_qa_v3": 1072
+    }
+  },
+  "publisher_license": "CC BY 4.0",
+  "revision": "6a54ecb9fc05a4daf5c3289bdb0b4602f738fd0c",
+  "sha256": "0b0d9f73a2d503083d27747fdde37dd930ba0dda803066fbf182da3cb3016918",
+  "size_bytes": 22917956
+}

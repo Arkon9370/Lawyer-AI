@@ -1,3 +1,25 @@
 INFO.md
 .pytest_cache/
 .env
+.venv/
+/venv/
+__pycache__/
+/indexes/*
+!/indexes/legal/
+/indexes/legal/*
+!/indexes/legal/legal_global.pkl
+conversations/
+history.sqlite3*
+# Model weights are downloaded on demand, never committed.
+/models_store/
+build/
+dist/
+*.egg-info/
+
+# Track the acquired sources and audited dataset. Keep unrelated local inputs private.
+/data/legal/local/*
+!/data/legal/local/L0[1-9].pdf
+!/data/legal/local/official_corpus.json
+/data/training/local/*
+!/data/training/local/T01.jsonl
+/data/training/profiles/

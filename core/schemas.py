@@ -54,6 +54,7 @@ class Chunk(BaseModel):
     # legal-specific structural pointers (optional; None for user docs)
     chapter: Optional[str] = None
     section: Optional[str] = None
+    provision_kind: str = "section"
     subsection: Optional[str] = None
     clause: Optional[str] = None
 
@@ -67,6 +68,9 @@ class Chunk(BaseModel):
     effective_until: Optional[date] = None
     jurisdiction: str = "India"
     source_url: Optional[str] = None
+    title: Optional[str] = None
+    source: Optional[str] = None
+    last_verified: Optional[date] = None
 
 
 class RetrievedChunk(BaseModel):
@@ -74,6 +78,7 @@ class RetrievedChunk(BaseModel):
     bm25_score: float = 0.0
     dense_score: float = 0.0
     fused_score: float = 0.0
+    lexical_overlap: float = 0.0
     rerank_score: Optional[float] = None
 
 
@@ -115,10 +120,26 @@ class CaseState(BaseModel):
     turns_since_summary: int = 0
 
 
+class WebHit(BaseModel):
+    title: str
+    url: str
+    snippet: str
+
+
+class WebSearchResult(BaseModel):
+    hits: list[WebHit] = Field(default_factory=list)
+    error: str | None = None
+
+
 class AnswerResult(BaseModel):
     answer: str
+    answer_html: str | None = None
+    answer_kind: str | None = None
+    conversation_id: str | None = None
     citations: list[Citation] = Field(default_factory=list)
+    sources: list[Chunk] = Field(default_factory=list)
     abstained: bool = False
     clarification_needed: Optional[str] = None
     query_category: Optional[QueryCategory] = None
     retrieval_confidence: float = 0.0
+    web_search: WebSearchResult | None = None

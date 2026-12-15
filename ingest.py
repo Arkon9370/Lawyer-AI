@@ -10,9 +10,14 @@ merged into the global legal index).
 from __future__ import annotations
 
 import argparse
+import copy
 import logging
 import pickle
+import re
+from tempfile import NamedTemporaryFile
 from pathlib import Path
+
+from filelock import FileLock
 
 from core.config import load_config
 from documents.parser import extract
@@ -25,6 +30,8 @@ logger = logging.getLogger(__name__)
 
 
 def index_path(base: Path, namespace: str) -> Path:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", namespace):
+        raise ValueError("Session IDs must use 1 to 128 letters, digits, underscores, or hyphens.")
     return base / f"{namespace}.pkl"
 
 
@@ -32,62 +39,68 @@ def save_index(index: HybridIndex, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     # Don't pickle the loaded embedder object itself -- it'll be reloaded
     # lazily from embedding_model_name on next use.
-    embedder = index._embedder
-    index._embedder = None
-    with open(path, "wb") as f:
-        pickle.dump(index, f)
-    index._embedder = embedder
+    snapshot = copy.copy(index)
+    snapshot._embedder = None
+    with NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        temporary = Path(f.name)
+        try:
+            pickle.dump(snapshot, f)
+            f.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def load_index(path: Path) -> HybridIndex | None:
     if not path.exists():
         return None
     with open(path, "rb") as f:
-        return pickle.load(f)
+        index = pickle.load(f)
+    # Old snapshots may lack fields added to Chunk since they were written.
+    index.chunks = [type(chunk).model_validate(chunk.model_dump()) for chunk in index.chunks]
+    return index
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--legal-corpus", help="Path to a legal corpus JSON file")
-    parser.add_argument("--user-docs", nargs="*", help="Paths to user document files")
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--legal-corpus", nargs="+", help="Paths to legal corpus JSON files")
+    inputs.add_argument("--user-docs", nargs="+", help="Paths to user document files")
     parser.add_argument("--session", default="default", help="Session id for user document isolation")
-    args = parser.parse_args()
+    parser.add_argument("--replace", action="store_true", help="Rebuild the selected index from these inputs")
+    parser.add_argument("--config", help="Path to a YAML configuration")
+    args = parser.parse_args(argv)
 
-    cfg = load_config()
-
-    if args.legal_corpus:
-        chunks = load_legal_corpus(args.legal_corpus)
-        idx_file = index_path(cfg.index_dir / "legal", "legal_global")
-        index = load_index(idx_file) or HybridIndex(
-            namespace="legal_global", embedding_model_name=cfg.retrieval.embedding_model
-        )
-        index.add(chunks)
-        save_index(index, idx_file)
-        logger.info("Indexed %d legal chunks into %s", len(chunks), idx_file)
-
-    if args.user_docs:
-        idx_file = index_path(cfg.index_dir / "user", args.session)
-        index = load_index(idx_file) or HybridIndex(
-            namespace=args.session, embedding_model_name=cfg.retrieval.embedding_model
-        )
-        for doc_path in args.user_docs:
-            try:
-                text, meta = extract(doc_path)
-            except Exception as e:
-                logger.error("Failed to extract %s: %s", doc_path, e)
-                continue
-            chunks = chunk_user_document(
-                text,
-                source_filename=Path(doc_path).name,
-                chunk_words=cfg.chunking.user_doc_chunk_words,
-                overlap_words=cfg.chunking.user_doc_overlap_words,
+    try:
+        cfg = load_config(args.config)
+        namespace = "legal_global" if args.legal_corpus else args.session
+        kind = "legal" if args.legal_corpus else "user"
+        idx_file = index_path(cfg.index_dir / kind, namespace)
+        chunks = []
+        for path in args.legal_corpus or []:
+            chunks.extend(load_legal_corpus(path))
+        for path in args.user_docs or []:
+            text, _ = extract(path)
+            document_chunks = chunk_user_document(
+                text, Path(path).name, cfg.chunking.user_doc_chunk_words,
+                cfg.chunking.user_doc_overlap_words,
             )
+            if not document_chunks:
+                raise ValueError(f"No text could be extracted from {path}")
+            chunks.extend(document_chunks)
+        if not chunks:
+            raise ValueError("No source text found in the supplied files.")
+        idx_file.parent.mkdir(parents=True, exist_ok=True)
+        with FileLock(f"{idx_file}.lock", timeout=60):
+            index = None if args.replace else load_index(idx_file)
+            index = index or HybridIndex(namespace, cfg.retrieval.embedding_model)
+            if index.embedding_model_name != cfg.retrieval.embedding_model:
+                raise ValueError("The embedding model changed. Re-ingest all inputs with --replace.")
             index.add(chunks)
-            logger.info(
-                "Indexed %d chunks from %s (OCR used on pages: %s)",
-                len(chunks), doc_path, meta.get("ocr_pages") or "none",
-            )
-        save_index(index, idx_file)
+            save_index(index, idx_file)
+        logger.info("Processed %d chunks. %s now contains %d chunks.", len(chunks), idx_file, len(index.chunks))
+    except Exception as exc:
+        parser.exit(1, f"Ingestion failed: {exc}\n")
 
 
 if __name__ == "__main__":

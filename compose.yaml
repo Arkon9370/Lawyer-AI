@@ -1,0 +1,20 @@
+services:
+  lawyer-ai:
+    image: lawyer-ai:${LAWYER_IMAGE_TAG:-cpu}
+    build:
+      context: .
+      target: ${LAWYER_BUILD_TARGET:-cpu}
+      args:
+        APP_UID: "${APP_UID:-1000}"
+        APP_GID: "${APP_GID:-1000}"
+    init: true
+    ports:
+      - "127.0.0.1:${LAWYER_PORT:-7860}:7860"
+    environment:
+      HF_HUB_OFFLINE: "${HF_HUB_OFFLINE:-0}"
+      LANGSEARCH_API_KEY: "${LANGSEARCH_API_KEY:-}"
+    volumes:
+      - "${LAWYER_WORKSPACE:-lawyer-workspace}:/workspace"
+
+volumes:
+  lawyer-workspace:

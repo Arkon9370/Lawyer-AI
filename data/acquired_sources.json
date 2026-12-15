@@ -1,0 +1,111 @@
+[
+  {
+    "id": "L01",
+    "path": "data/legal/local/L01.pdf",
+    "url": "https://www.legislative.gov.in/static/uploads/2025/08/b9a933fb88c0a5afba254256bc55a3f0.pdf",
+    "resolved_url": "https://www.legislative.gov.in/static/uploads/2025/08/b9a933fb88c0a5afba254256bc55a3f0.pdf",
+    "size": 3389876,
+    "sha256": "c2e0f5f7a670d362038190d6792a688a37c25b3918b62f924cb7fe7444ae2608",
+    "pages": 402,
+    "edition": "Official English text as on 10 September 2026",
+    "acquired_on": "2026-12-02"
+  },
+  {
+    "id": "L02",
+    "path": "data/legal/local/L02.pdf",
+    "url": "https://www.indiacode.nic.in/indiacode/bitstream/123456789/20062/1/a202345.pdf",
+    "resolved_url": "https://www.indiacode.nic.in/indiacode/bitstream/123456789/20062/1/a202345.pdf",
+    "size": 896392,
+    "sha256": "ff92dcc72778944011807644b6033b1140ddbe6d7e9f82ac32fd419dae03aa86",
+    "pages": 112,
+    "edition": "India Code consolidation as on 6 October 2025",
+    "acquired_on": "2026-12-02"
+  },
+  {
+    "id": "L03",
+    "path": "data/legal/local/L03.pdf",
+    "url": "https://indiacode.gov.in/server/api/core/bitstreams/73f93470-5f6a-4f0f-bc23-1309e32b9554/content",
+    "resolved_url": "https://indiacode.gov.in/server/api/core/bitstreams/73f93470-5f6a-4f0f-bc23-1309e32b9554/content",
+    "size": 2872470,
+    "sha256": "572c79880b9f8effc8fa6e39b864101835a0fb5d85b194b90a99d170121a0562",
+    "pages": 282,
+    "edition": "India Code English consolidation",
+    "acquired_on": "2026-12-02"
+  },
+  {
+    "id": "L04",
+    "path": "data/legal/local/L04.pdf",
+    "url": "https://www.indiacode.nic.in/indiacode/bitstream/123456789/20063/1/aa202347.pdf",
+    "resolved_url": "https://www.indiacode.nic.in/indiacode/bitstream/123456789/20063/1/aa202347.pdf",
+    "size": 525216,
+    "sha256": "993882ad0ae7ded6ae8087351edd61caeb6faa1a2d6c8fff8c269a9cf149b9ac",
+    "pages": 54,
+    "edition": "India Code consolidation as on 6 October 2025",
+    "acquired_on": "2026-12-02"
+  },
+  {
+    "id": "L05",
+    "path": "data/legal/local/L05.pdf",
+    "url": "https://www.wipo.int/wipolex/en/legislation/details/22981",
+    "resolved_url": "https://www.wipo.int/wipolex/en/legislation/details/22981",
+    "size": 1145178,
+    "sha256": "1f81d285b4bc912b335596ffbba44280d49169a56c0d21572c8bf3f6b6fedd4e",
+    "pages": 119,
+    "edition": "Official historical consolidation archived by WIPO Lex; central text only",
+    "acquired_on": "2026-12-02"
+  },
+  {
+    "id": "L06",
+    "path": "data/legal/local/L06.pdf",
+    "url": "https://www.indiacode.nic.in/bitstream/123456789/15272/1/the_code_of_criminal_procedure%2C_1973.pdf",
+    "resolved_url": "https://www.indiacode.nic.in/bitstream/123456789/15272/1/the_code_of_criminal_procedure%2C_1973.pdf",
+    "size": 1879339,
+    "sha256": "5bb6514251a9ec6375b2c894cef5280dab0d1c3cca1e0f4a1e57f29b54033d72",
+    "pages": 263,
+    "edition": "Historical India Code edition",
+    "acquired_on": "2026-12-02"
+  },
+  {
+    "id": "L07",
+    "path": "data/legal/local/L07.pdf",
+    "url": "https://www.wipo.int/wipolex/en/legislation/details/22985",
+    "resolved_url": "https://www.wipo.int/wipolex/en/legislation/details/22985",
+    "size": 442091,
+    "sha256": "8e5a2b2734a40f6b0d00651dda1cb48769d845359d85fdb4618c5d34d07a55f5",
+    "pages": 60,
+    "edition": "Official historical consolidation archived by WIPO Lex; updated 13 March 2020",
+    "acquired_on": "2026-12-02"
+  },
+  {
+    "id": "L08",
+    "path": "data/legal/local/L08.pdf",
+    "url": "https://www.indiacode.nic.in/bitstream/123456789/2187/2/A187209.pdf",
+    "resolved_url": "https://www.indiacode.nic.in/bitstream/123456789/2187/2/A187209.pdf",
+    "size": 568075,
+    "sha256": "d756d45a58c4cd8440e70a0189ea1fda9d7c5dfcdd6ef31a5f2ecd9cb209c59d",
+    "pages": 53,
+    "edition": "India Code English central text",
+    "acquired_on": "2026-12-02"
+  },
+  {
+    "id": "L09",
+    "path": "data/legal/local/L09.pdf",
+    "url": "https://indiacode.gov.in/server/api/core/bitstreams/0fafbf84-a511-49f7-a923-9bc4f5c54e68/content",
+    "resolved_url": "https://indiacode.gov.in/server/api/core/bitstreams/0fafbf84-a511-49f7-a923-9bc4f5c54e68/content",
+    "size": 627796,
+    "sha256": "07b12658d5927324b472c3f20034b204950471c362b2cd0453427b174f17da7a",
+    "pages": 42,
+    "edition": "India Code consolidation as on 1 September 2026",
+    "acquired_on": "2026-12-02"
+  },
+  {
+    "id": "T01",
+    "path": "data/training/local/T01.jsonl",
+    "url": "https://huggingface.co/datasets/itsalloverig/MIKE-dataset/resolve/6a54ecb9fc05a4daf5c3289bdb0b4602f738fd0c/data/train.jsonl",
+    "resolved_url": "https://huggingface.co/datasets/itsalloverig/MIKE-dataset/resolve/6a54ecb9fc05a4daf5c3289bdb0b4602f738fd0c/data/train.jsonl",
+    "size": 22917956,
+    "sha256": "0b0d9f73a2d503083d27747fdde37dd930ba0dda803066fbf182da3cb3016918",
+    "edition": "Hugging Face revision 6a54ecb9fc05a4daf5c3289bdb0b4602f738fd0c",
+    "acquired_on": "2026-12-02"
+  }
+]

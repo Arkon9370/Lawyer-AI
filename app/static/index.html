@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <title>Lawyer AI</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+<svg class="definitions" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="mark" viewBox="0 0 24 24"><path d="M12 3v16m-5 2h10M4 7h16M5 7l-3 7h6L5 7Zm14 0-3 7h6l-3-7Z"/></symbol>
+  <symbol id="chat-icon" viewBox="0 0 24 24"><path d="M20 15a3 3 0 0 1-3 3H8l-4 3V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3Z"/><path d="M8 9h8m-8 4h5"/></symbol>
+  <symbol id="docs" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zm8 0v5h4M9 12h6m-6 4h6"/></symbol>
+  <symbol id="chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4m6-4v4m-6 12v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/><rect x="10" y="10" width="4" height="4" rx=".5"/></symbol>
+  <symbol id="flask" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3M8 15h8"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="arr" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+  <symbol id="paperclip-icon" viewBox="0 0 24 24"><path d="m8 12 5-5a3 3 0 0 1 4 4l-7 7a5 5 0 0 1-7-7l8-8a6 6 0 0 1 9 9l-7 7"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 6h7m4 0h5M4 12h3m4 0h9M4 18h10m4 0h2"/><circle cx="13" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6c-2-2-6-3-10-2v14c4-1 8 0 10 2 2-2 6-3 10-2V4c-4-1-8 0-10 2zm0 0v14"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4 3 7 8 9 5-2 8-5 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="sun-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></symbol>
+  <symbol id="moon-icon" viewBox="0 0 24 24"><path d="M20.8 14.3A9 9 0 0 1 9.7 3.2a9 9 0 1 0 11.1 11.1Z"/></symbol>
+  <symbol id="history-icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7m-3-.8v5h5m4-3v5l3 2"/></symbol>
+</svg>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-icon"><svg><use href="#mark"/></svg></span><div><strong>Lawyer AI</strong><small>Research workspace</small></div></div>
+    <button class="new" id="new-chat"><svg><use href="#plus"/></svg>New research</button>
+    <nav aria-label="Workspace">
+      <div class="nav-caption">WORKSPACE</div>
+      <button class="nav-item active" data-page="chat" aria-current="page"><svg><use href="#chat-icon"/></svg>Chat</button>
+      <button class="nav-item" data-page="history"><svg><use href="#history-icon"/></svg>History</button>
+      <button class="nav-item" data-page="documents"><svg><use href="#docs"/></svg>Documents</button>
+      <button class="nav-item" data-page="models"><svg><use href="#chip"/></svg>Models</button>
+      <button class="nav-item" data-page="training"><svg><use href="#flask"/></svg>Training</button>
+    </nav>
+    <div class="sidebar-foot"><svg><use href="#shield"/></svg><div><strong id="privacy-title">Local workspace</strong><small id="privacy-detail">Document sharing is off</small></div></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><div class="crumb"><span id="header-section">Research</span><svg aria-hidden="true"><use href="#arr"/></svg><strong id="breadcrumb">New research</strong></div><div class="top-actions"><span class="preview-label" id="connection" role="status">Connecting…</span><button type="button" class="secondary theme-toggle" id="theme-toggle" role="switch" aria-checked="false" aria-label="Dark mode" title="Toggle dark mode"><svg class="theme-moon" aria-hidden="true"><use href="#moon-icon"/></svg><svg class="theme-sun" aria-hidden="true"><use href="#sun-icon"/></svg></button><button class="secondary settings-toggle" id="settings-toggle" aria-controls="settings" aria-expanded="false"><svg><use href="#sliders"/></svg>Settings</button></div></header>
+    <div class="workgrid">
+      <main id="main">
+        <section id="chat" class="page active">
+          <div class="chat-body" id="chat-body">
+            <div class="welcome" id="welcome">
+              <div class="welcome-icon"><svg><use href="#mark"/></svg></div>
+              <h1>What are you researching?</h1>
+              <p>Search Indian legal sources, review a document, or trace an answer back to its supporting passages.</p>
+              <div class="suggestions" aria-label="Example questions">
+                <button data-example="How does BNS Section 318 describe cheating?"><span class="suggestion-icon"><svg><use href="#book"/></svg></span><span><strong>Find a provision</strong><small>Look up BNS Section 318</small></span><svg class="suggestion-arrow"><use href="#arr"/></svg></button>
+                <button data-example="Find the notice period in my uploaded document."><span class="suggestion-icon"><svg><use href="#docs"/></svg></span><span><strong>Review an agreement</strong><small>Find a notice period or clause</small></span><svg class="suggestion-arrow"><use href="#arr"/></svg></button>
+              </div>
+            </div>
+            <div class="messages" id="messages" role="log" aria-live="polite" hidden></div>
+          </div>
+          <div class="compose-wrap" id="composer-dock">
+            <form id="composer" class="composer">
+              <label class="sr" for="question">Research question</label>
+              <textarea id="question" rows="2" maxlength="6000" placeholder="Ask a question or name a law, section, or clause…" required></textarea>
+              <div class="compose-actions"><button type="button" class="quiet" id="attach"><svg><use href="#paperclip-icon"/></svg>Attach</button><span id="attached-name"></span><button class="primary icon-button" aria-label="Send question"><svg><use href="#send"/></svg></button></div>
+            </form>
+            <p class="help" id="workspace-status" role="status" hidden></p><p class="fine">For legal research and information. Check the original source before relying on an answer.</p>
+          </div>
+        </section>
+        <section id="history" class="page subpage" hidden>
+          <div class="page-heading"><div><h1>History</h1><p id="history-intro">Sign in to save and reopen your conversations on this device.</p></div><button class="secondary" id="sign-out" type="button" hidden>Sign out</button></div>
+          <form id="profile-form" class="profile-form">
+            <label for="profile-name">Profile name</label><input id="profile-name" required minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{2,31}" autocomplete="username">
+            <label for="profile-password">Password</label><input id="profile-password" type="password" required minlength="10" maxlength="128" autocomplete="current-password">
+            <p class="help">Use at least 10 characters. Profile names use letters, numbers, periods, underscores, or dashes.</p>
+            <div class="profile-actions"><button type="submit" class="primary" value="login">Sign in</button><button type="submit" class="secondary" value="register">Create profile</button></div>
+          </form>
+          <p id="profile-status" class="help" role="status"></p>
+          <div id="history-list" class="object-list" hidden></div>
+        </section>
+        <section id="documents" class="page subpage" hidden>
+          <div class="page-heading"><div><h1>Documents</h1><p>Manage the legal library and files available to this workspace.</p></div><button class="primary" id="browse-files"><svg><use href="#plus"/></svg>Upload files</button></div>
+          <div class="filter-tabs" aria-label="Document collections"><button data-collection="library" aria-pressed="true">Legal library</button><button data-collection="uploads" aria-pressed="false">My uploads</button></div>
+          <div id="library" class="object-list"></div>
+          <div id="uploads" class="object-list" hidden></div>
+          <p class="help" id="document-status" role="status"></p>
+        </section>
+        <section id="models" class="page subpage" hidden>
+          <div class="page-heading"><div><h1>Models</h1><p>Find a model that fits your device or connect a provider account.</p></div><button class="secondary" id="refresh-models">Refresh hardware</button></div>
+          <div class="filter-tabs" aria-label="Model sources"><button data-model-tab="local-models" aria-pressed="true">Local catalog</button><button data-model-tab="online-models" aria-pressed="false">Online providers</button></div>
+          <div id="local-models">
+            <div class="hardware" id="hardware" role="status">Detecting hardware…</div>
+            <label class="sr" for="model-search">Search local models</label><input type="search" id="model-search" placeholder="Search by model name or size">
+            <label class="check catalog-filter"><input type="checkbox" id="fit-only" checked> Show installed models and models that fit</label>
+            <div class="object-list" id="model-list"></div>
+            <p class="fine left">Memory fit is an estimate. Add a compatible safetensors model folder or GGUF file to <code id="models-dir">models_store/</code> and refresh to use your own checkpoint.</p>
+            <p class="help" id="model-status" role="status"></p>
+          </div>
+          <div id="online-models" class="object-list" hidden>
+            <div class="object"><div><strong>OpenAI</strong><small>GPT models · API key</small></div><button class="secondary" data-provider="openai">Configure</button></div>
+            <div class="object"><div><strong>Anthropic</strong><small>Claude models · API key</small></div><button class="secondary" data-provider="anthropic">Configure</button></div>
+            <div class="object"><div><strong>Gemini</strong><small>Google Gemini API · API key</small></div><button class="secondary" data-provider="gemini">Configure</button></div>
+          </div>
+        </section>
+        <section id="training" class="page subpage" hidden>
+          <div class="page-heading"><div><h1>Training</h1><p>Select a dataset, train a LoRA adapter locally, and test it in Chat.</p></div></div>
+          <div id="training-audit" class="object-list" aria-live="polite"></div>
+          <button id="training-sign-in" type="button" class="secondary training-login">Sign in to train</button>
+          <div id="training-workspace" hidden>
+            <section class="training-form">
+              <h2>Datasets</h2>
+              <form id="dataset-search" class="dataset-search">
+                <label>Search datasets<input id="dataset-query" type="search" maxlength="100" placeholder="Dataset name or topic"></label>
+                <button class="secondary" value="local">Search library</button>
+                <button class="secondary" value="hub">Search Hugging Face</button>
+              </form>
+              <div id="dataset-results" class="object-list"></div>
+              <form id="hub-import" class="training-import" hidden>
+                <strong id="hub-dataset-name"></strong>
+                <label>Dataset file<select id="hub-file" required></select></label>
+                <label class="check"><input id="hub-reviewed" type="checkbox" required> I reviewed this dataset and have permission to use it for training.</label>
+                <button class="secondary">Import selected file</button>
+              </form>
+              <form id="local-dataset-import" class="training-import">
+                <label>Import your own JSONL dataset<input id="dataset-upload" type="file" accept=".jsonl" required></label>
+                <p class="help">Use prompt/completion, instruction/response, or question/answer fields. Optional group IDs keep related examples together in evaluation.</p>
+                <label class="check"><input id="dataset-reviewed" type="checkbox" required> I have permission to use this file for training.</label>
+                <button class="secondary">Import dataset</button>
+              </form>
+            </section>
+            <form id="training-form" class="training-form">
+              <h2>Fine-tune a model</h2>
+              <div class="form-grid">
+                <label>Dataset<select id="training-dataset" required></select></label>
+                <label>Base model<select id="training-model" required></select></label>
+                <label>Device<select id="training-device"><option value="auto">Auto · CUDA when available</option><option value="cpu">CPU</option></select></label>
+                <label>Epochs<input id="training-epochs" type="number" min="1" max="5" value="1" required></label>
+                <label>Maximum steps<input id="training-steps" type="number" min="1" max="2500" value="24" required></label>
+                <label>Sequence length<input id="training-length" type="number" min="64" max="512" value="256" required></label>
+                <label>Learning rate<input id="training-rate" type="number" min="0.000001" max="0.01" step="any" value="0.0002" required></label>
+              </div>
+              <p id="training-runtime" class="help"></p>
+              <button class="primary">Start fine-tuning</button>
+            </form>
+            <p id="training-status" class="help" role="status"></p>
+            <section class="training-form"><h2>Training jobs</h2><div id="training-jobs" class="object-list" aria-live="polite"></div></section>
+          </div>
+        </section>
+      </main>
+      <aside class="settings" id="settings" aria-label="Answer settings" tabindex="0">
+        <div class="settings-title"><span class="panel-icon"><svg><use href="#sliders"/></svg></span><div><h2>Answer settings</h2><p>Applied to your next question</p></div></div>
+        <div class="settings-section">
+          <label for="mode">Answer mode</label>
+          <select id="mode"><option value="sources">Source search</option><option value="local">Local model</option><option value="online">Online model</option></select>
+          <p class="help" id="mode-help">Find and display matching passages.</p>
+          <div id="local-choice" hidden>
+            <label>Installed model<select id="local-select"><option value="">Choose a model</option></select></label>
+            <p class="help" id="local-runtime" role="status"></p>
+            <button class="quiet" id="browse-models" type="button">Browse local models</button>
+          </div>
+          <div id="online-choice" hidden>
+            <label>Provider<select id="provider"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="gemini">Gemini</option></select></label>
+            <label>API key<input type="password" id="provider-key" maxlength="2048" autocomplete="off" placeholder="Enter your provider API key"></label>
+            <div class="provider-actions"><button class="secondary" id="test-provider" type="button">Test &amp; list models</button><button class="quiet" id="clear-provider" type="button">Clear key</button></div>
+            <p class="help" id="provider-status" role="status"></p>
+            <label>Model<select id="online-select"><option value="">Choose a model</option><option value="manual">Enter model ID…</option></select></label>
+            <label id="manual-model" hidden>Model ID<input id="online-id" maxlength="160" autocomplete="off" placeholder="Provider model ID"></label>
+            <label class="check"><input type="checkbox" id="share-uploads"> Allow retrieved excerpts from my uploads</label>
+            <p class="help">Keys stay in this tab until cleared, the provider changes, or the page reloads.</p>
+          </div>
+        </div>
+        <div class="settings-section">
+          <label for="retrieval">Retrieval (RAG)</label>
+          <select id="retrieval"><option value="off" selected>Off</option><option value="keyword">Keyword search</option><option value="semantic" disabled>Semantic search</option><option value="hybrid" disabled>Hybrid search</option></select><p class="help" id="retrieval-help"></p>
+          <button class="secondary" id="enable-semantic" type="button" hidden>Enable semantic search</button>
+          <p class="help" id="semantic-status" role="status" hidden></p>
+          <label for="sources">Sources</label>
+          <select id="sources"><option value="all">Library + uploads</option><option value="legal">Legal library only</option><option value="uploads">My uploads only</option></select>
+          <label class="check"><input type="checkbox" id="web-enabled" aria-controls="web-options"> Search the web</label>
+          <div id="web-options" hidden>
+            <label>LangSearch API key<input id="web-key" type="password" maxlength="2048" autocomplete="off" placeholder="Enter search API key"></label>
+            <label>Web search terms (optional)<input id="web-query" maxlength="600" autocomplete="off" placeholder="Uses your question if blank"></label>
+            <p class="help">LangSearch receives the search terms. Web links appear alongside your answer.</p>
+          </div>
+          <details id="advanced-settings">
+            <summary>Advanced settings</summary>
+            <div class="advanced">
+              <label>Legal editions<select id="legal-editions"><option value="auto">Match named Act</option><option value="current">Current library</option><option value="historical">Historical library</option><option value="all">All indexed editions</option></select></label>
+              <label>Temperature <input id="temperature" type="number" min="0" max="2" step="0.1" value="0.1"></label>
+              <label>Max output tokens <input id="max-tokens" type="number" min="16" max="8192" value="512"></label>
+              <label>Retrieved passages <input id="passages" type="number" min="1" max="30" value="5"></label>
+              <label>Keyword candidates <input id="keyword-candidates" type="number" min="1" max="100" value="20"></label>
+              <label>Semantic candidates <input id="semantic-candidates" type="number" min="1" max="100" value="20"></label>
+              <p class="help">Candidates are scored first. Retrieved passages sets the maximum returned.</p>
+              <label>Minimum relevance score <input id="min-confidence" type="number" min="0" max="1" step="any" value="0.35"></label>
+              <p class="help">The app abstains when the best match scores below this value.</p>
+              <label>Reranker<select id="reranker"><option value="off">Off</option><option value="on" disabled>Cross-encoder</option></select></label>
+              <label>Document chunk size (words) <input id="chunk-words" type="number" min="50" max="1000" value="350"></label>
+              <label>Document chunk overlap (words) <input id="chunk-overlap" type="number" min="0" max="349" value="60" aria-describedby="chunk-help"></label>
+              <p class="help" id="chunk-help">Words repeated at each chunk boundary. Applies when you upload or replace a file.</p>
+            </div>
+          </details>
+        </div>
+        <div class="privacy"><svg><use href="#shield"/></svg><span id="privacy-note">Queries and files stay on this device in local modes.</span></div>
+      </aside>
+    </div>
+  </div>
+</div>
+<input id="file-input" type="file" accept=".pdf,.docx,.txt,.jpg,.jpeg,.png" multiple hidden>
+<dialog id="detail" aria-labelledby="detail-title"><div class="dialog-head"><h2 id="detail-title"></h2><button class="secondary" id="close-detail" autofocus>Close</button></div><div id="detail-body"></div></dialog>
+</body>
+</html>

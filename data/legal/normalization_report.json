@@ -1,0 +1,87 @@
+{
+  "L01": {
+    "title": "Constitution of India",
+    "indexed_provisions": 503,
+    "detected_headings": 504,
+    "contents_headings": 501,
+    "unmatched_contents_headings": [
+      "238"
+    ],
+    "withheld_contiguous_spans": [
+      "237"
+    ],
+    "pdf_pages": 402
+  },
+  "L02": {
+    "title": "Bharatiya Nyaya Sanhita, 2023",
+    "indexed_provisions": 358,
+    "detected_headings": 358,
+    "contents_headings": 358,
+    "unmatched_contents_headings": [],
+    "withheld_contiguous_spans": [],
+    "pdf_pages": 112
+  },
+  "L03": {
+    "title": "Bharatiya Nagarik Suraksha Sanhita, 2023",
+    "indexed_provisions": 531,
+    "detected_headings": 531,
+    "contents_headings": 531,
+    "unmatched_contents_headings": [],
+    "withheld_contiguous_spans": [],
+    "pdf_pages": 282
+  },
+  "L04": {
+    "title": "Bharatiya Sakshya Adhiniyam, 2023",
+    "indexed_provisions": 170,
+    "detected_headings": 170,
+    "contents_headings": 170,
+    "unmatched_contents_headings": [],
+    "withheld_contiguous_spans": [],
+    "pdf_pages": 54
+  },
+  "L05": {
+    "title": "Indian Penal Code, 1860",
+    "indexed_provisions": 574,
+    "detected_headings": 574,
+    "contents_headings": 574,
+    "unmatched_contents_headings": [],
+    "withheld_contiguous_spans": [],
+    "pdf_pages": 119
+  },
+  "L06": {
+    "title": "Code of Criminal Procedure, 1973",
+    "indexed_provisions": 533,
+    "detected_headings": 533,
+    "contents_headings": 527,
+    "unmatched_contents_headings": [],
+    "withheld_contiguous_spans": [],
+    "pdf_pages": 263
+  },
+  "L07": {
+    "title": "Indian Evidence Act, 1872",
+    "indexed_provisions": 185,
+    "detected_headings": 185,
+    "contents_headings": 185,
+    "unmatched_contents_headings": [],
+    "withheld_contiguous_spans": [],
+    "pdf_pages": 60
+  },
+  "L08": {
+    "title": "Indian Contract Act, 1872",
+    "indexed_provisions": 268,
+    "detected_headings": 268,
+    "contents_headings": 268,
+    "unmatched_contents_headings": [],
+    "withheld_contiguous_spans": [],
+    "pdf_pages": 53
+  },
+  "L09": {
+    "title": "Consumer Protection Act, 2019",
+    "indexed_provisions": 107,
+    "detected_headings": 107,
+    "contents_headings": 107,
+    "unmatched_contents_headings": [],
+    "withheld_contiguous_spans": [],
+    "pdf_pages": 42
+  }
+}

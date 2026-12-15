@@ -16,6 +16,10 @@ from core.schemas import Chunk, SourceType
 PAGE_MARKER_RE = re.compile(r"\[PAGE (\d+)\]")
 
 
+class ChunkLimitError(ValueError):
+    pass
+
+
 def chunk_legal_text(text: str, max_words: int = 350) -> list[str]:
     """Split an overly long single legal section into sub-chunks, preferring
     sentence boundaries."""
@@ -42,6 +46,8 @@ def chunk_user_document(
     source_filename: str,
     chunk_words: int = 350,
     overlap_words: int = 60,
+    *,
+    max_chunks: int | None = None,
 ) -> list[Chunk]:
     """Split page-tagged text (from documents/parser.extract) into overlapping
     word-window chunks, preserving page numbers in metadata."""
@@ -66,6 +72,8 @@ def chunk_user_document(
             window = words[i : i + chunk_words]
             if not window:
                 continue
+            if max_chunks is not None and len(chunks) >= max_chunks:
+                raise ChunkLimitError("The document exceeds the workspace's remaining chunk capacity.")
             chunks.append(
                 Chunk(
                     chunk_id=f"user-{uuid.uuid4().hex[:10]}",

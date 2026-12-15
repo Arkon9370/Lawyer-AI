@@ -1,0 +1,13 @@
+[
+  {"id":"constitutional-remedy","query":"What remedy does Article 32 of the Constitution of India give a person whose fundamental rights are violated?","relevant":["CONSTITUTION::32"],"facts":["supreme court","enforcement","writ"]},
+  {"id":"mutual-mistake","query":"What happens if both parties were mistaken about a fact essential to their agreement under Section 20 of the Indian Contract Act?","relevant":["ICA::20"],"facts":["both","essential","void"]},
+  {"id":"restraint-of-trade","query":"What is the general rule in Section 27 of the Indian Contract Act on a restraint of trade?","relevant":["ICA::27"],"facts":["lawful","void"]},
+  {"id":"breach-of-trust","query":"How does Section 316(1) of the BNS define criminal breach of trust?","relevant":["BNS::316"],"facts":["entrust","dishonest","property"]},
+  {"id":"probable-contract-loss","query":"Under Section 73 of the Indian Contract Act can someone claim compensation for remote loss?","relevant":["ICA::73"],"facts":["remote","not"]},
+  {"id":"bare-article","query":"What rights does Article 21 protect?","relevant":["CONSTITUTION::21"],"facts":["life","personal liberty","procedure established by law"]},
+  {"id":"compare-cheating","query":"Compare BNS Section 318(4) and IPC Section 420 on the maximum punishment.","relevant":["BNS::318","IPC::420"],"facts":["seven years|7 years","fine","penal code|ipc","nyaya sanhita|bns"]},
+  {"id":"case-breach","query":"I paid a seller an advance and my goods did not arrive. Is every failed delivery cheating under BNS Section 318?","relevant":["BNS::318"],"facts":["deceiv|decep|dishonest","intent|start","not every|not automatically|not necessarily|mere"]},
+  {"id":"outside-library","query":"What remedy is available under Section 13 of the Hindu Marriage Act, 1955?","abstain":true},
+  {"id":"unrelated-domain","query":"How do I calculate the orbital period of a planet?","abstain":true},
+  {"id":"same-number-wrong-edition","query":"Can you show me Section 420 of the Indian Penal Code?","editions":"current","abstain":true}
+]
