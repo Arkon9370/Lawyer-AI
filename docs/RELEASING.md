@@ -18,7 +18,7 @@ python3.12 scripts/release_assets.py --variant cpu --version 0.1.0rc3
 py -3.12 scripts/release_assets.py --variant cpu --version 0.1.0rc3
 ```
 
-The wrappers accept `PYTHON` to select an interpreter and forward arguments to [build.py](scripts/build.py). The build clears only its dedicated `build/pyinstaller/` and `dist/pyinstaller/` directories. This preserves other build outputs in the checkout. Executables and their bundled files are in `dist/pyinstaller/lawyer-ai/`. The release helper verifies the version, runs offline CPU inference and HTTP smoke tests, and writes archives, numbered parts if needed, and checksums under `dist/pyinstaller/release-assets/`.
+The wrappers accept `PYTHON` to select an interpreter and forward arguments to [build.py](../scripts/build.py). The build clears only its dedicated `build/pyinstaller/` and `dist/pyinstaller/` directories. This preserves other build outputs in the checkout. Executables and their bundled files are in `dist/pyinstaller/lawyer-ai/`. The release helper verifies the version, runs offline CPU inference and HTTP smoke tests, and writes archives, numbered parts if needed, and checksums under `dist/pyinstaller/release-assets/`.
 
 To build Linux from another WSL 2 distribution, use the Jammy builder. The base image and Python runtime must be downloaded when absent.
 
@@ -46,7 +46,7 @@ If GitHub cannot find the workflow, first merge the workflow into the repository
 
 ## Cut a release
 
-1. Update `version` in [pyproject.toml](pyproject.toml) and update the release documentation if needed. Use `1.0.0rc1` in Python package metadata for a Git tag such as `v1.0.0-rc1`. The workflow embeds the tag version without its leading `v` in the binaries and asset names.
+1. Update `version` in [pyproject.toml](../pyproject.toml) and update the release documentation if needed. Use `1.0.0rc1` in Python package metadata for a Git tag such as `v1.0.0-rc1`. The workflow embeds the tag version without its leading `v` in the binaries and asset names.
 2. Commit the version changes and run a successful manual workflow on the commit you intend to tag.
 3. Tag that commit and push the tag.
 
@@ -64,8 +64,8 @@ The release job runs only after all four tag builds pass. It checks each SHA-256
 
 - Rebuild with `scripts/build_linux.sh --variant cpu --log-level DEBUG` or pass the equivalent flags to the Windows wrapper. Inspect the console and `build/pyinstaller/pyinstaller/**/warn-*.txt`. Failed CI jobs upload the warning files when available.
 - Use the bundled executable’s `--selftest --device cpu` to isolate startup, static resources, and Transformers imports. It uses an isolated temporary workspace and a tiny randomly initialized model, with no model download.
-- If a lazy module or native library is missing, add the specific import, metadata, or library to [the spec](packaging/lawyer-ai.spec). Rebuild and retest an extracted archive outside the checkout.
+- If a lazy module or native library is missing, add the specific import, metadata, or library to [the spec](../packaging/lawyer-ai.spec). Rebuild and retest an extracted archive outside the checkout.
 - Use an up-to-date NVIDIA driver for an actual CUDA test. CI's CPU and automatic fallback checks cannot establish that device inference works on an NVIDIA host.
 - If compiling the CUDA variant exceeds runner storage, inspect the available space before reducing the dependency set or selecting a larger runner.
 
-User-facing installation, checksums, and archive commands are in the [README](README.md#standalone-downloads).
+User-facing installation, checksums, and archive commands are in the [README](../README.md#standalone-downloads).

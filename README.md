@@ -269,11 +269,11 @@ tar.exe -xf $archive
 .\lawyer-ai\lawyer-ai.exe
 ```
 
-For a single archive, extract it directly and run the same executable. Windows SmartScreen or antivirus may warn about unsigned executables. Verify the checksum and your trusted release source before opening one. Tesseract remains a system prerequisite for OCR. Standalone builds include the Torch runtime. GGUF requires the separate llama-cpp-python runtime available with the source installation. Build instructions and release checks are in [RELEASING.md](RELEASING.md).
+For a single archive, extract it directly and run the same executable. Windows SmartScreen or antivirus may warn about unsigned executables. Verify the checksum and your trusted release source before opening one. Tesseract remains a system prerequisite for OCR. Standalone builds include the Torch runtime. GGUF requires the separate llama-cpp-python runtime available with the source installation. Build instructions and release checks are in [RELEASING.md](docs/RELEASING.md).
 
 ### Docker
 
-The [Docker guide](DOCKER.md) covers the CPU image, persistent workspace storage, and the optional GPU overlay.
+The [Docker guide](docs/DOCKER.md) covers the CPU image, persistent workspace storage, and the optional GPU overlay.
 
 ## Configuration
 

@@ -8,7 +8,7 @@ On NVIDIA hosts, the GPU configuration also requires a compatible NVIDIA driver 
 
 ## Build and start
 
-1. Optionally copy [.env.example](.env.example) to `.env` and set the host port or workspace path. The defaults work without a `.env` file.
+1. Optionally copy [.env.example](../.env.example) to `.env` and set the host port or workspace path. The defaults work without a `.env` file.
 2. Build and start the CPU service.
 
    ```bash
@@ -48,7 +48,7 @@ The Docker image contains application code, static assets, and runtime dependenc
 
 The named volume starts empty. For a bind mount, create the directory yourself and grant the configured UID/GID write access before starting the app. Rebuild the image after changing the UID or GID. For an existing named volume, make sure its current ownership matches the selected IDs. Use a dedicated workspace when testing and avoid running two servers against the same workspace.
 
-To try the demo, set `LAWYER_WORKSPACE` to a writable host directory, create its `data/legal` subdirectory, and copy [the three demo records](data/legal/sample_corpus.json) there. Index the records with the existing CLI and restart the service.
+To try the demo, set `LAWYER_WORKSPACE` to a writable host directory, create its `data/legal` subdirectory, and copy [the three demo records](../data/legal/sample_corpus.json) there. Index the records with the existing CLI and restart the service.
 
 ```bash
 docker compose run --rm --no-deps lawyer-ai ingest --legal-corpus /workspace/data/legal/sample_corpus.json
@@ -125,4 +125,4 @@ Verification passed for all 49 repository tests, the installed-package smoke tes
 | CUDA is unavailable in the GPU configuration | Check Compose's merged config, host driver, NVIDIA toolkit, and the in-container PyTorch check above. |
 | A model or index file is unexpectedly small | Check for a Git LFS pointer and the expected artifact size before fetching it. |
 
-For non-Docker setup and normal app workflows, see the [README](README.md).
+For non-Docker setup and normal app workflows, see the [README](../README.md).
