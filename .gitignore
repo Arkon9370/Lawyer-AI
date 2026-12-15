@@ -2,6 +2,7 @@ INFO.md
 .pytest_cache/
 .env
 .venv/
+/venv/
 __pycache__/
 /indexes/*
 !/indexes/legal/

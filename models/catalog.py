@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import platform
 import shutil
 import subprocess
@@ -13,10 +14,11 @@ from pathlib import Path
 from threading import Lock, Thread
 
 import psutil
-from huggingface_hub import hf_hub_download
+from huggingface_hub import get_hf_file_metadata, hf_hub_download, hf_hub_url
 from huggingface_hub.constants import HF_HUB_CACHE
 
 from core.config import ModelConfig, workspace_dir
+from core.resources import resource_path
 
 logger = logging.getLogger(__name__)
 MIB = 1024 ** 2
@@ -71,22 +73,29 @@ class ModelCatalogError(Exception):
     pass
 
 
-def hardware_profile(cache_dir: Path) -> dict:
+def hardware_profile(cache_dir: Path, desktop_device: str | None = None) -> dict:
     memory = psutil.virtual_memory()
     storage = cache_dir
     while not storage.exists() and storage.parent != storage:
         storage = storage.parent
     gpus = []
-    try:
-        output = subprocess.run(
-            ["nvidia-smi", "--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=3, check=True,
-        ).stdout
-        for row in output.splitlines():
-            name, total, free = row.rsplit(",", 2)
-            gpus.append({"name": name.strip(), "total": int(total) * MIB, "free": int(free) * MIB})
-    except (OSError, subprocess.SubprocessError, ValueError):
-        pass
+    if desktop_device == "cuda":
+        import torch
+
+        for index in range(torch.cuda.device_count()):
+            free, total = torch.cuda.mem_get_info(index)
+            gpus.append({"name": torch.cuda.get_device_name(index), "total": total, "free": free})
+    elif desktop_device != "cpu":
+        try:
+            output = subprocess.run(
+                ["nvidia-smi", "--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"],
+                capture_output=True, text=True, timeout=3, check=True,
+            ).stdout
+            for row in output.splitlines():
+                name, total, free = row.rsplit(",", 2)
+                gpus.append({"name": name.strip(), "total": int(total) * MIB, "free": int(free) * MIB})
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass
     gguf_available = find_spec("llama_cpp") is not None
     gguf_gpu = False
     if gguf_available and gpus:
@@ -165,17 +174,25 @@ def transformers_file_size(directory: Path) -> int:
 
 
 class ModelCatalog:
-    def __init__(self, configured: ModelConfig | None, *, cache_dir=None, import_dir=None):
+    def __init__(self, configured: ModelConfig | None, *, cache_dir=None, import_dir=None, desktop_device=None):
         self.configured = configured
+        self.desktop_device = desktop_device
         self.cache_dir = Path(cache_dir or HF_HUB_CACHE).expanduser()
         self.import_dir = Path(import_dir or workspace_dir() / "models_store")
         self.lock = Lock()
         self.jobs: dict[str, dict] = {}
 
+    def _hardware(self) -> dict:
+        if self.desktop_device is None:
+            return hardware_profile(self.cache_dir)
+        return hardware_profile(self.cache_dir, self.desktop_device)
+
     def _snapshot(self, model: CatalogModel) -> Path:
         return self.cache_dir / f"models--{model.repo.replace('/', '--')}" / "snapshots" / model.revision
 
-    def _installed(self, model: CatalogModel) -> bool:
+    def _installed(self, model: CatalogModel, *, allow_in_progress: bool = False) -> bool:
+        if self.desktop_device and not allow_in_progress and self.jobs.get(model.id, {}).get("state") == "running":
+            return False
         folder = self._snapshot(model)
         try:
             return all((folder / name).is_file() for name in model.runtime_files) and sum(
@@ -228,7 +245,7 @@ class ModelCatalog:
                 continue
 
     def inventory(self) -> dict:
-        hardware = hardware_profile(self.cache_dir)
+        hardware = self._hardware()
         with self.lock:
             jobs = {key: value.copy() for key, value in self.jobs.items()}
         models = []
@@ -279,13 +296,13 @@ class ModelCatalog:
         if model:
             if not self._installed(model):
                 raise ModelCatalogError("Download this model before selecting it.")
-            device, fit = estimate_fit(model.weights_bytes, hardware_profile(self.cache_dir))
+            device, fit = estimate_fit(model.weights_bytes, self._hardware())
             if device is None:
                 raise ModelCatalogError(fit)
             return ModelConfig(base_model=str(self._snapshot(model)), adapter_dir="", device=device)
         for imported_id, path, size, gguf in self._imports():
             if identifier == imported_id:
-                device, fit = estimate_fit(size, hardware_profile(self.cache_dir), gguf=gguf)
+                device, fit = estimate_fit(size, self._hardware(), gguf=gguf)
                 if device is None:
                     raise ModelCatalogError(fit)
                 return ModelConfig(base_model=str(path), gguf_path=str(path) if gguf else None,
@@ -298,7 +315,7 @@ class ModelCatalog:
             raise ModelCatalogError("This model is not in the download catalog.")
         if self._installed(model):
             return {"state": "complete", "message": "Already downloaded."}
-        hardware = hardware_profile(self.cache_dir)
+        hardware = self._hardware()
         if hardware["disk_free"] < model.weights_bytes + 64 * MIB:
             raise ModelCatalogError("Free disk space before downloading this model.")
         if possible_device(model.weights_bytes, hardware) is None:
@@ -322,13 +339,47 @@ class ModelCatalog:
                 with self.lock:
                     self.jobs[model.id] = {"state": "running", "done": count - 1, "total": len(files),
                                            "message": f"Fetching {name}"}
-                hf_hub_download(model.repo, name, revision=model.revision, cache_dir=self.cache_dir, token=False)
-            if not self._installed(model):
+                logger.info("Downloading %s (%d/%d): %s", model.label, count, len(files), name)
+                path = Path(hf_hub_download(model.repo, name, revision=model.revision,
+                                            cache_dir=self.cache_dir, token=False))
+                if self.desktop_device and name in model.weights:
+                    self._verify_weight(model, name, path)
+            if not self._installed(model, allow_in_progress=True):
                 raise ModelCatalogError("The cached weights did not match the pinned checkpoint.")
-        except Exception:
+        except Exception as exc:
             logger.exception("Model download failed for %s", model.id)
-            result = {"state": "failed", "message": "Download failed. Check the connection and disk space, then retry."}
+            message = "Download failed. Check the connection and disk space, then retry."
+            if self.desktop_device:
+                if isinstance(exc, ModelCatalogError):
+                    message = str(exc)
+                elif os.getenv("HF_HUB_OFFLINE", "").upper() in {"1", "ON", "YES", "TRUE"}:
+                    message = "Offline mode requires cached weights or a local checkpoint in the models directory."
+            result = {"state": "failed", "message": message}
         else:
             result = {"state": "complete", "message": "Ready to use locally.", "done": len(files), "total": len(files)}
         with self.lock:
             self.jobs[model.id] = result
+
+    def _verify_weight(self, model: CatalogModel, name: str, path: Path) -> None:
+        manifest = resource_path("data", "model_snapshots.json")
+        entries = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else []
+        expected = next(
+            (file["sha256"] for entry in entries
+             if entry["repository"] == model.repo and entry["revision"] == model.revision
+             for file in entry["files"] if file["name"] == name),
+            None,
+        )
+        if expected is None:
+            # The pinned Hub revision provides SHA-256 ETags for large weight blobs.
+            expected = get_hf_file_metadata(hf_hub_url(model.repo, name, revision=model.revision), token=False).etag
+        if not expected or len(expected) != 64:
+            raise ModelCatalogError("The checkpoint has no downloadable SHA-256 checksum.")
+        with path.open("rb") as weight:
+            actual = hashlib.file_digest(weight, "sha256").hexdigest()
+        if actual != expected:
+            # Remove the failed cache entry so the next download can fetch it again.
+            blob = path.resolve()
+            path.unlink(missing_ok=True)
+            if blob != path and blob.parent.name == "blobs" and blob.is_relative_to(self.cache_dir.resolve()):
+                blob.unlink(missing_ok=True)
+            raise ModelCatalogError("The downloaded weights failed SHA-256 verification. Retry the download.")

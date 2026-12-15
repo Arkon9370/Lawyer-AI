@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field, SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from core.config import AppConfig
+from core.resources import resource_path
 from core.pipeline import AILawyerPipeline
 from core.schemas import AnswerResult
 from documents.parser import ExtractionError, extract
@@ -43,7 +44,7 @@ from training.jobs import JobRequest, TrainingJobs, runtime_available
 from training.library import DatasetLibrary
 
 logger = logging.getLogger(__name__)
-ASSETS = Path(__file__).with_name("static")
+ASSETS = resource_path("app", "static")
 FILE_LIMIT = 25 * 1024 * 1024
 UPLOAD_CHUNK_LIMIT = 5000
 SESSION_IDLE_SECONDS = 3600
@@ -111,7 +112,7 @@ class Workspace:
             self.upload_scope = ""
 
 
-def build_web_app(cfg: AppConfig) -> FastAPI:
+def build_web_app(cfg: AppConfig, *, desktop_device: str | None = None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
@@ -128,7 +129,9 @@ def build_web_app(cfg: AppConfig) -> FastAPI:
     llm = None
     loaded_model_id = None
     history = HistoryStore(cfg.conversations_dir)
-    catalog = ModelCatalog(cfg.model if cfg.answer_mode == "model" else None, import_dir=cfg.models_dir)
+    catalog = ModelCatalog(cfg.model if cfg.answer_mode == "model" else None, import_dir=cfg.models_dir, desktop_device=desktop_device)
+    if desktop_device:
+        app.state.desktop_catalog = catalog
     reranker_model = cfg.retrieval.reranker_model
     if not reranker_model and find_spec("sentence_transformers"):
         bundled = (cfg.models_dir / "checkpoints/cross-encoder/ms-marco-MiniLM-L6-v2"
@@ -172,6 +175,10 @@ def build_web_app(cfg: AppConfig) -> FastAPI:
             "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'"
         )
         return response
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
 
     @app.get("/")
     def frontend():
