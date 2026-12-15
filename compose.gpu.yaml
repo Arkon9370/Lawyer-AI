@@ -1,0 +1,14 @@
+services:
+  lawyer-ai:
+    image: lawyer-ai:${LAWYER_GPU_IMAGE_TAG:-gpu}
+    build:
+      target: gpu
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
