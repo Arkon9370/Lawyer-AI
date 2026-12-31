@@ -35,21 +35,28 @@ class CatalogModel:
     revision: str
     weights_bytes: int
     shards: int = 1
+    gguf: str | None = None  # a single GGUF file, saved in the models folder
 
     @property
     def weights(self) -> tuple[str, ...]:
+        if self.gguf:
+            return (self.gguf,)
         if self.shards == 1:
             return ("model.safetensors",)
         return tuple(f"model-{index:05d}-of-{self.shards:05d}.safetensors" for index in range(1, self.shards + 1))
 
     @property
     def runtime_files(self) -> tuple[str, ...]:
+        if self.gguf:
+            return self.weights
         index = ("model.safetensors.index.json",) if self.shards > 1 else ()
         return ("config.json", "tokenizer.json", "tokenizer_config.json", *index, *self.weights)
 
 
 CATALOG = {
     model.id: model for model in (
+        CatalogModel("qwen3-4b", "Qwen3 4B (recommended)", "4B", "Qwen/Qwen3-4B-GGUF",
+                     "bc640142c66e1fdd12af0bd68f40445458f3869b", 2497280256, gguf="Qwen3-4B-Q4_K_M.gguf"),
         CatalogModel("smollm2-135m", "SmolLM2 135M Instruct", "135M", "HuggingFaceTB/SmolLM2-135M-Instruct",
                      "12fd25f77366fa6b3b4b768ec3050bf629380bac", 269060552),
         CatalogModel("smollm2-360m", "SmolLM2 360M Instruct", "360M", "HuggingFaceTB/SmolLM2-360M-Instruct",
@@ -67,6 +74,12 @@ CATALOG = {
     )
 }
 TRAINING_MODELS = ("smollm2-135m", "smollm2-360m", "qwen-05b")
+# Models under about 3B misread statutes in testing. File sizes of a 3B model, a little rounded down.
+SMALL_GGUF, SMALL_SAFETENSORS = int(1.6 * GIB), int(4.5 * GIB)
+
+
+def explains_law(weights_bytes: int, *, gguf: bool) -> bool:
+    return weights_bytes >= (SMALL_GGUF if gguf else SMALL_SAFETENSORS)
 
 
 class ModelCatalogError(Exception):
@@ -100,9 +113,9 @@ def hardware_profile(cache_dir: Path, desktop_device: str | None = None) -> dict
     gguf_gpu = False
     if gguf_available and gpus:
         try:
-            from llama_cpp import llama_supports_gpu_offload
+            from models.loader import import_llama_cpp
 
-            gguf_gpu = bool(llama_supports_gpu_offload())
+            gguf_gpu = bool(import_llama_cpp().llama_supports_gpu_offload())
         except (ImportError, OSError, RuntimeError):
             gguf_available = False
     return {
@@ -188,6 +201,8 @@ class ModelCatalog:
         return hardware_profile(self.cache_dir, self.desktop_device)
 
     def _snapshot(self, model: CatalogModel) -> Path:
+        if model.gguf:
+            return self.import_dir
         return self.cache_dir / f"models--{model.repo.replace('/', '--')}" / "snapshots" / model.revision
 
     def _installed(self, model: CatalogModel, *, allow_in_progress: bool = False) -> bool:
@@ -258,10 +273,12 @@ class ModelCatalog:
             })
         for model in CATALOG.values():
             installed = self._installed(model)
-            device, fit = estimate_fit(model.weights_bytes, hardware)
+            if model.gguf and (self.import_dir / model.gguf).is_file():
+                continue  # listed below with the other files in the models folder
+            device, fit = estimate_fit(model.weights_bytes, hardware, gguf=bool(model.gguf))
             # A previously loaded model can consume free memory. Installed models stay selectable
             # when they fit total hardware and the server can release its previous model first.
-            possible = possible_device(model.weights_bytes, hardware)
+            possible = possible_device(model.weights_bytes, hardware, gguf=bool(model.gguf))
             job = jobs.get(model.id)
             disk_ok = hardware["disk_free"] >= model.weights_bytes + 64 * MIB
             models.append({
@@ -279,21 +296,29 @@ class ModelCatalog:
             possible = possible_device(size, hardware, gguf=gguf)
             models.append({
                 "id": identifier, "label": path.name, "kind": "imported", "bytes": size,
-                "license": "User-supplied file", "installed": True, "usable": bool(device or possible),
+                "license": "User-supplied file", "installed": True, "usable": bool(device or possible), "fits_now": bool(device),
                 "device": device or possible,
                 "fit": fit if device or not possible else "May fit once other applications or models release memory.",
             })
         preferred = next((model["id"] for model in models
-                          if model["usable"] and model["kind"] == "imported"
+                          if model["kind"] == "imported" and model["usable"] and model["fits_now"]
                           and model["label"].casefold() == "qwen3-4b-q4_k_m.gguf"), None)
         return {"hardware": hardware, "models": models, "models_dir": str(self.import_dir),
                 "preferred_model": preferred}
+
+    def explains_law(self, identifier: str) -> bool:
+        """Whether a model is large enough to put the law in its own words. Trained adapters sit on small models."""
+        if identifier == "configured" and self.configured is not None:
+            return self.configured.explains_law
+        if identifier in CATALOG:
+            return bool(CATALOG[identifier].gguf) or explains_law(CATALOG[identifier].weights_bytes, gguf=False)
+        return any(identifier == imported and explains_law(size, gguf=gguf) for imported, _, size, gguf in self._imports())
 
     def config_for(self, identifier: str) -> ModelConfig:
         if identifier == "configured" and self.configured is not None:
             return self.configured
         model = CATALOG.get(identifier)
-        if model:
+        if model and not model.gguf:
             if not self._installed(model):
                 raise ModelCatalogError("Download this model before selecting it.")
             device, fit = estimate_fit(model.weights_bytes, self._hardware())
@@ -318,7 +343,7 @@ class ModelCatalog:
         hardware = self._hardware()
         if hardware["disk_free"] < model.weights_bytes + 64 * MIB:
             raise ModelCatalogError("Free disk space before downloading this model.")
-        if possible_device(model.weights_bytes, hardware) is None:
+        if possible_device(model.weights_bytes, hardware, gguf=bool(model.gguf)) is None:
             raise ModelCatalogError("This checkpoint does not fit the detected hardware and runtime.")
         with self.lock:
             for other, job in self.jobs.items():
@@ -332,7 +357,7 @@ class ModelCatalog:
             return job.copy()
 
     def _download(self, model: CatalogModel):
-        files = tuple(dict.fromkeys((*COMMON_FILES, *model.runtime_files,
+        files = model.weights if model.gguf else tuple(dict.fromkeys((*COMMON_FILES, *model.runtime_files,
                                      *(("LICENSE",) if model.repo.startswith("Qwen/") else ()))))
         try:
             for count, name in enumerate(files, 1):
@@ -340,9 +365,9 @@ class ModelCatalog:
                     self.jobs[model.id] = {"state": "running", "done": count - 1, "total": len(files),
                                            "message": f"Fetching {name}"}
                 logger.info("Downloading %s (%d/%d): %s", model.label, count, len(files), name)
-                path = Path(hf_hub_download(model.repo, name, revision=model.revision,
-                                            cache_dir=self.cache_dir, token=False))
-                if self.desktop_device and name in model.weights:
+                target = {"local_dir": self.import_dir} if model.gguf else {"cache_dir": self.cache_dir}
+                path = Path(hf_hub_download(model.repo, name, revision=model.revision, token=False, **target))
+                if (self.desktop_device or model.gguf) and name in model.weights:
                     self._verify_weight(model, name, path)
             if not self._installed(model, allow_in_progress=True):
                 raise ModelCatalogError("The cached weights did not match the pinned checkpoint.")

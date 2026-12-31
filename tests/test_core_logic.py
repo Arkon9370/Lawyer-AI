@@ -18,7 +18,9 @@ from core.source_answer import excerpt, money_set
 from legal.references import exact_provisions, unsupported_act
 from legal.research import reviewed_answer
 from safety.abstention import retrieval_confidence
-from rag.hybrid import legal_query_terms, supports_legal_query
+from safety.citation_checker import figures_match_citations, resolve_markers, supported_by_wording
+from rag.hybrid import HybridIndex, hybrid_search, split_heading
+from rag.vocabulary import absent_law, statutory_terms
 
 CORPUS_PATH = Path(__file__).resolve().parents[1] / "data" / "legal" / "sample_corpus.json"
 
@@ -77,22 +79,46 @@ def test_reranker_does_not_make_weak_retrieval_confident():
     assert retrieval_confidence([result]) == 0.2
 
 
-def test_incidental_legal_vocabulary_does_not_support_a_driving_answer():
-    query = legal_query_terms("What is the law for drinking and driving in India?")
-    property_right = Chunk(
-        chunk_id="CONSTITUTION::300A", document_id="CONSTITUTION", source_type=SourceType.LEGAL,
-        title="Constitution of India", text="Property cannot be taken without authority of law.",
-    )
-    drunk_driving = Chunk(
-        chunk_id="MVA::185", document_id="MVA", source_type=SourceType.LEGAL,
-        text="Drinking and driving is an offence.",
-    )
-    assert not supports_legal_query(query, RetrievedChunk(chunk=property_right, dense_score=0.48))
-    assert supports_legal_query(query, RetrievedChunk(chunk=drunk_driving, dense_score=0.0))
-    scattered_mentions = drunk_driving.model_copy(update={
-        "text": "Drinking water is available. " + "public premises " * 25 + "Driving is permitted on the grounds.",
-    })
-    assert not supports_legal_query(query, RetrievedChunk(chunk=scattered_mentions, dense_score=0.61))
+def test_everyday_words_find_the_statutory_provision():
+    def provision(chunk_id, text):
+        return Chunk(chunk_id=chunk_id, document_id=chunk_id.split("::")[0], section=chunk_id.split("::")[1],
+                     source_type=SourceType.LEGAL, text=text)
+
+    index = HybridIndex("legal", None)
+    index.add([
+        provision("CONSTITUTION::300A", "300A. Persons not to be deprived of property.—No person shall be deprived of his property save by authority of law."),
+        provision("FIXTURE::1", "1. Public premises.—Drinking water is available. " + "public premises " * 25 + "Driving is permitted on the grounds."),
+        provision("MVA::185", "185. Driving by a drunken person.—Whoever, while driving, has alcohol in the blood commits an offence."),
+        provision("BNS::303", "303. Theft.—(1) Whoever, intending to take dishonestly any movable property, moves that property, is said to commit theft and shall be punished with imprisonment."),
+        provision("BNS::282", "282. Rash navigation of vessel.—Whoever navigates any vessel rashly shall be punished; punishment of theft of cargo is separate."),
+    ])
+    assert hybrid_search(index, "What is the law for drinking and driving in India?")[0].chunk.chunk_id == "MVA::185"
+    assert hybrid_search(index, "What is the punishment for theft?")[0].chunk.chunk_id == "BNS::303"
+    assert hybrid_search(index, "someone stole my phone")[0].chunk.chunk_id == "BNS::303"
+    assert split_heading(index.chunks[3])[0] == "Theft"
+
+
+def test_vocabulary_holds_words_only_and_names_missing_laws():
+    assert "theft" in statutory_terms("my bike was stolen")
+    assert statutory_terms("What is the capital of France?") == ""
+    assert "Negotiable Instruments" in absent_law("my cheque bounced")
+    assert absent_law("my landlord won't return my deposit")
+    assert absent_law("What is the punishment for murder?") is None
+    assert absent_law("harbor security deposit") is None
+
+
+def test_one_page_upload_is_searchable():
+    index = HybridIndex("session", None)
+    index.add([Chunk(chunk_id="note::1", document_id="note.txt", source_type=SourceType.USER_DOCUMENT,
+                     text="The security deposit is 90,000 rupees.")])
+    (match,) = hybrid_search(index, "What does my document say about the security deposit?")
+    assert match.lexical_overlap >= 0.45
+
+
+def test_legal_confidence_uses_meaning_when_it_is_available():
+    chunk = load_legal_corpus(CORPUS_PATH)[0]
+    assert retrieval_confidence([RetrievedChunk(chunk=chunk, lexical_overlap=1.0, dense_score=0.2)]) == 0.2
+    assert retrieval_confidence([RetrievedChunk(chunk=chunk, lexical_overlap=0.8)]) == 0.8
 
 
 def test_reviewed_cheating_answers_require_the_correct_official_statutes():
@@ -158,3 +184,43 @@ def test_session_isolation(tmp_path):
     a.state.known_facts.append("A-only fact")
     a.save()
     assert "A-only fact" not in b.state.known_facts
+
+
+def _theft_passages():
+    def section(number, text):
+        return Chunk(chunk_id=f"BNS::{number}", document_id="BNS", title="Bharatiya Nyaya Sanhita, 2023",
+                     section=number, source_type=SourceType.LEGAL, text=text)
+
+    return [
+        section("303", "303. Theft.—(1) Whoever moves movable property dishonestly is said to commit theft. "
+                + "Explanation about trees and severed objects. " * 40
+                + "(2) Whoever commits theft shall be punished with imprisonment which may extend to three years, or with fine."),
+        section("305", "305. Theft in a dwelling house.—Whoever commits theft in a building shall be punished with "
+                       "imprisonment which may extend to seven years and shall also be liable to fine."),
+    ]
+
+
+def test_excerpt_of_a_long_section_reaches_the_clause_that_was_asked_for():
+    theft = _theft_passages()[0]
+    assert "three years" in excerpt(theft, "What is the punishment for theft?", words=60)
+    assert excerpt(theft, "What is theft?", words=60).startswith("(1) Whoever moves")
+
+
+def test_passage_numbers_become_citations_and_unknown_numbers_fail():
+    passages = _theft_passages()
+    answer, valid = resolve_markers("Theft carries up to three years [1].", passages)
+    assert valid and answer == "Theft carries up to three years (Bharatiya Nyaya Sanhita, 2023, Section 303)."
+    (citation,) = validate_citations(answer, passages)
+    assert citation.verified and citation.label == "Section 303"
+    assert not resolve_markers("Theft carries life imprisonment [7].", passages)[1]
+
+
+def test_a_passage_number_alone_does_not_support_a_draft():
+    passages = _theft_passages()
+    good = "Theft is punished with imprisonment of up to three years, or a fine. [1]"
+    assert supported_by_wording(good, passages) and figures_match_citations(good, passages)
+    assert not supported_by_wording("[1] [2]", passages)
+    assert not supported_by_wording("The judge usually prefers mediation between angry neighbours [1].", passages)
+    # Seven years comes from Section 305, so it cannot be cited to Section 303.
+    assert not figures_match_citations("Theft is punished with imprisonment of up to seven years [1].", passages)
+    assert figures_match_citations("Theft in a building is punished with up to seven years [2].", passages)

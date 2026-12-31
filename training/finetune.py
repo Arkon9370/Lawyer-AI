@@ -6,6 +6,8 @@ import random
 from pathlib import Path
 from threading import Event
 
+from models.loader import LOADING
+from training import exam
 from training.data import Example, split_examples
 
 
@@ -35,9 +37,10 @@ def encode_example(tokenizer, example: Example, max_length: int):
 
 
 def train_adapter(base: str, rows: list[Example], output: Path, job, cancel: Event, update) -> dict:
-    import torch
-    from peft import LoraConfig, TaskType, get_peft_model
-    from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedModel
+    with LOADING:
+        import torch
+        from peft import LoraConfig, TaskType, get_peft_model
+        from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedModel
 
     def check_cancel():
         if cancel.is_set():
@@ -63,9 +66,10 @@ def train_adapter(base: str, rows: list[Example], output: Path, job, cancel: Eve
     options = {"torch_dtype": dtype}
     if hasattr(PreTrainedModel, "set_use_kernels"):
         options["use_kernels"] = False
-    model = AutoModelForCausalLM.from_pretrained(
-        base, local_files_only=True, trust_remote_code=False, use_safetensors=True, **options,
-    ).to(device)
+    with LOADING:
+        model = AutoModelForCausalLM.from_pretrained(
+            base, local_files_only=True, trust_remote_code=False, use_safetensors=True, **options,
+        ).to(device)
     model.config.use_cache = False
     model = get_peft_model(model, LoraConfig(
         task_type=TaskType.CAUSAL_LM, r=8, lora_alpha=16, lora_dropout=0.05, target_modules=["q_proj", "v_proj"],
@@ -93,9 +97,19 @@ def train_adapter(base: str, rows: list[Example], output: Path, job, cancel: Eve
                 tokens += count
         return total / tokens
 
+    def answer(prompt: str) -> str:
+        check_cancel()
+        text = tokenizer.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True)
+        inputs = tokenizer(text, add_special_tokens=False, return_tensors="pt").to(device)
+        with torch.no_grad():
+            output = model.generate(**inputs, max_new_tokens=48, do_sample=False, use_cache=True,
+                                    pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id)
+        return tokenizer.decode(output[0, inputs["input_ids"].shape[1]:], skip_special_tokens=True)
+
     steps = min(job.max_steps, job.epochs * len(train_tokens))
     update(phase="evaluating", steps=steps, step=0)
     before = evaluate()
+    exam_before = exam.sit(answer, validation)
     randomizer = random.Random(42)
     order = list(range(len(train_tokens)))
     model.train()
@@ -111,10 +125,12 @@ def train_adapter(base: str, rows: list[Example], output: Path, job, cancel: Eve
         update(phase="training", step=step, training_loss=round(value.item(), 5))
     update(phase="evaluating")
     after = evaluate()
+    exam_after = exam.sit(answer, validation)
     check_cancel()
     model.save_pretrained(output, safe_serialization=True)
     return {
         "steps": steps, "training_rows": len(train_tokens), "evaluation_rows": len(eval_tokens),
         "skipped_overlength": len(rows) - len(train_tokens) - len(eval_tokens),
         "evaluation_loss_before": round(before, 5), "evaluation_loss_after": round(after, 5),
+        "exam_before": exam_before, "exam_after": exam_after, "verdict": exam.verdict(exam_before, exam_after),
     }

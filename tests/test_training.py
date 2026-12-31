@@ -99,3 +99,22 @@ def test_training_routes_preserve_audit_hold_and_adapter_ownership(tmp_path, mon
                 "mode": "local", "local_model": adapter, "retrieval": "off", "query": "Test question",
             })
             assert response.status_code == 409
+
+
+def test_reading_exam_flags_a_model_that_got_worse():
+    from training import exam
+
+    held_out = [row for row in practice_examples() if row.group == "notice"]
+    answers = {exam.question(clause, asked): expected for clause, asked, expected in exam.CLAUSES}
+    assert sorted(answers.values()).count("yes") * 2 == len(exam.CLAUSES)
+
+    good = exam.sit(lambda prompt: answers.get(prompt, "It does not say."), held_out)
+    always_yes = exam.sit(lambda prompt: "Yes." if prompt in answers else "The clause specifies **5 days**.", held_out)
+    assert good["reading"] == len(exam.CLAUSES) and always_yes["reading"] == len(exam.CLAUSES) // 2
+    # The second model matches the training format better, yet reads half the clauses wrongly.
+    assert always_yes["held_out"] > good["held_out"]
+    assert exam.verdict(good, always_yes) == "worse"
+    assert exam.verdict(good, good) == "unchanged"
+    # Matching the answers more closely is no improvement while the model is still guessing.
+    assert exam.verdict({**always_yes, "held_out": 0.1}, always_yes) == "guessing"
+    assert exam.verdict({**good, "held_out": 0.1}, good | {"held_out": 0.9}) == "better"

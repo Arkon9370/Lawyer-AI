@@ -16,6 +16,9 @@ BASE_URLS = {
     "anthropic": "https://api.anthropic.com/v1",
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
 }
+# Current models think before they answer, and that counts towards the output limit.
+# Without extra room a short limit is used up before any answer text appears.
+THINKING_ROOM = 4000
 MODEL_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._:-]{0,159}")
 
 
@@ -61,6 +64,8 @@ def _request(credentials: ProviderCredentials, path: str, *, body=None, params=N
         raise ProviderError(f"{label} rejected the key or its permissions.", 422)
     if status in {402, 429}:
         raise ProviderError(f"Check your {label} API quota, billing, or rate limit.", status)
+    if status == 400 and "API_KEY_INVALID" in response.text:  # Gemini reports a wrong key as a bad request
+        raise ProviderError(f"{label} rejected the key or its permissions.", 422)
     if status in {400, 404, 422}:
         raise ProviderError(f"{label} could not accept this request. Check the model ID and generation settings.", 422)
     if not response.is_success:
@@ -95,7 +100,7 @@ def list_models(credentials: ProviderCredentials) -> list[dict]:
         if not isinstance(identifier, str) or not MODEL_ID.fullmatch(identifier):
             continue
         if provider == "openai" and (
-            not re.match(r"^(gpt-[45]|o[1-9])", identifier)
+            not re.match(r"^(gpt-[4-9]|o[1-9])", identifier)
             or any(suffix in identifier for suffix in ("audio", "realtime", "transcribe", "search", "image", "tts"))
         ):
             continue
@@ -108,6 +113,8 @@ def list_models(credentials: ProviderCredentials) -> list[dict]:
 class CloudLLM(LocalLLM):
     """One request's provider credentials and model selection."""
 
+    runs_locally = False
+
     def __init__(self, config: OnlineModel):
         if not MODEL_ID.fullmatch(config.model):
             raise ProviderError("Enter a valid text model ID.", 422)
@@ -117,7 +124,7 @@ class CloudLLM(LocalLLM):
         config = self.config
         if config.provider == "openai":
             response = _request(config, "/responses", body={
-                "model": config.model, "input": prompt, "max_output_tokens": max_new_tokens, "store": False,
+                "model": config.model, "input": prompt, "max_output_tokens": max_new_tokens + THINKING_ROOM, "store": False,
                 **({"instructions": system} if system else {}),
             })
             parts = [
@@ -126,18 +133,19 @@ class CloudLLM(LocalLLM):
                 for item in message.get("content", []) if item.get("type") == "output_text"
             ]
         elif config.provider == "anthropic":
-            if temperature > 1:
-                raise ProviderError("Anthropic temperature must be between 0 and 1.", 422)
+            # Current Claude models reject a request that sets temperature.
             response = _request(config, "/messages", body={
                 "model": config.model, "messages": [{"role": "user", "content": prompt}],
-                "max_tokens": max_new_tokens, "temperature": temperature,
+                "max_tokens": max_new_tokens + THINKING_ROOM,
                 **({"system": system} if system else {}),
             })
+            if response.get("stop_reason") == "refusal":
+                raise ProviderError("Claude declined to answer this question. Try different wording or read the passages directly.", 422)
             parts = [item.get("text", "") for item in response.get("content", []) if item.get("type") == "text"]
         else:
             response = _request(config, f"/models/{config.model}:generateContent", body={
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                "generationConfig": {"maxOutputTokens": max_new_tokens, "temperature": temperature},
+                "generationConfig": {"maxOutputTokens": max_new_tokens + THINKING_ROOM, "temperature": temperature},
                 **({"systemInstruction": {"parts": [{"text": system}]}} if system else {}),
             })
             candidates = response.get("candidates") or []

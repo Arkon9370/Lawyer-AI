@@ -16,6 +16,7 @@ from core.schemas import Chunk, DocumentStatus, SourceType
 from ingest import index_path, save_index
 from legal.corpus import load_legal_corpus
 from rag.hybrid import HybridIndex
+from rag import semantic
 from rag.semantic import SemanticSetup
 from rag import web_search
 
@@ -119,13 +120,13 @@ def test_upload_overlap_controls_chunk_count_and_protects_existing_file(tmp_path
 
 def test_retrieval_candidate_and_confidence_controls(tmp_path, monkeypatch):
     calls = []
-    search = HybridIndex.search
+    rank = HybridIndex.rank
 
-    def record_search(self, query, bm25_k, dense_k, statuses=None):
+    def record_rank(self, query, expanded, bm25_k, dense_k, statuses=None):
         calls.append((bm25_k, dense_k))
-        return search(self, query, bm25_k, dense_k, statuses)
+        return rank(self, query, expanded, bm25_k, dense_k, statuses)
 
-    monkeypatch.setattr(HybridIndex, "search", record_search)
+    monkeypatch.setattr(HybridIndex, "rank", record_rank)
     with TestClient(build_web_app(make_client(tmp_path)), base_url="http://127.0.0.1") as client:
         headers = session(client)
         question = {"query": "harbor oregano", "sources": "legal", "keyword_candidates": 2}
@@ -321,7 +322,31 @@ def test_semantic_cache_reuses_vectors_and_invalidates_changed_text(tmp_path):
     assert not first_hit and second_hit and np.array_equal(fresh, reused)
     legal.add([chunk.model_copy(update={"text": "Updated."})])
     assert not SemanticSetup(legal, tmp_path)._legal_vectors(Embedder())[1]
-    assert batches == [["Original."], ["Updated."]]
+    assert batches == [["Original.. Original.", "Original."], ["Updated.. Updated.", "Updated."]]
+
+
+def test_shipped_embeddings_are_used_only_for_the_text_they_were_made_from(tmp_path):
+    class Embedder:
+        device, revision = "CPU", "fixture"
+        calls = 0
+
+        def encode(self, texts, **kwargs):
+            self.calls += 1
+            return np.ones((len(texts), 384), dtype=np.float32)
+
+    legal = HybridIndex("legal", None)
+    chunk = Chunk(chunk_id="fixture::1", document_id="fixture", source_type=SourceType.LEGAL, text="Original.")
+    legal.add([chunk])
+    texts = semantic.embedding_passages(legal.chunks)[1]
+    shipped = tmp_path / "shipped.npz"
+    np.savez(shipped, fingerprint=semantic._fingerprint(texts, semantic.RECIPE),
+             vectors=np.zeros((len(texts), 384), dtype=np.float16))
+    embedder = Embedder()
+    vectors, reused = SemanticSetup(legal, tmp_path / "cache", shipped)._legal_vectors(embedder)
+    assert reused and not embedder.calls and not vectors.any()
+    legal.add([chunk.model_copy(update={"text": "Updated."})])
+    vectors, reused = SemanticSetup(legal, tmp_path / "cache", shipped)._legal_vectors(embedder)
+    assert not reused and embedder.calls == 1 and vectors.all()
 
 
 def test_everyday_driving_queries_use_relevant_official_provisions(tmp_path):
@@ -339,12 +364,16 @@ def test_everyday_driving_queries_use_relevant_official_provisions(tmp_path):
     with TestClient(build_web_app(cfg), base_url="http://127.0.0.1") as client:
         headers = session(client)
 
-        def ask(query):
+        def ask(query, **options):
             return client.post("/api/answer", headers=headers, json={
-                "query": query, "sources": "legal",
+                "query": query, "sources": "legal", **options,
             }).raise_for_status().json()
 
-        result = ask("what is the law for drinking and driving in India?")
+        question = "what is the law for drinking and driving in India?"
+        result = ask(question)
+        assert result["answer_kind"] == "excerpts" and "30 mg" in result["answer"]
+        assert result["sources"][0]["chunk_id"] == "MVA::185"
+        result = ask(question, handwritten_notes=True)
         assert result["answer_kind"] == "reviewed" and "30 mg" in result["answer"]
         assert [chunk["chunk_id"] for chunk in result["sources"]] == ["MVA::185"]
         result = ask("What does Section 4 of the Motor Vehicles Act, 1988 say?")
@@ -417,7 +446,7 @@ def test_web_search_is_opt_in_and_sends_only_selected_terms(tmp_path, monkeypatc
     monkeypatch.delenv("LANGSEARCH_API_KEY", raising=False)
     with TestClient(build_web_app(make_client(tmp_path)), base_url="http://127.0.0.1") as client:
         headers = session(client)
-        question = {"query": "harbor ordinance private client name", "sources": "legal"}
+        question = {"query": "harbor ordinance private client name", "sources": "legal", "min_confidence": 0.35}
         response = client.post("/api/answer", headers=headers, json=question).raise_for_status().json()
         assert response["sources"] and response["web_search"] is None and not requests
         missing_key = client.post("/api/answer", headers=headers, json={**question, "web_search": {}})

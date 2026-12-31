@@ -32,7 +32,7 @@ def score(case, result):
     }
 
 
-def evaluate(client, cases, modes, models, *, reranker=False):
+def evaluate(client, cases, modes, models, *, reranker=False, notes=False):
     setup = client.post("/api/session").raise_for_status().json()
     headers = {"X-Workspace": setup["token"]}
     try:
@@ -67,6 +67,7 @@ def evaluate(client, cases, modes, models, *, reranker=False):
                         "sources": case.get("scope", "legal"), "retrieval": retrieval,
                         "legal_editions": case.get("editions", "auto"), "temperature": 0, "max_new_tokens": 160,
                         "reranker": reranker and retrieval != "off",
+                        "handwritten_notes": notes,
                     }).raise_for_status().json()
                     rows.append({"model": name, "retrieval": retrieval, "case": case["id"],
                                  "seconds": round(monotonic() - start, 3), **score(case, response)})
@@ -98,11 +99,13 @@ def main():
     parser.add_argument("--cases", type=Path, default=Path(__file__).with_name("indian_law_cases.json"))
     parser.add_argument("--models", nargs="*", default=["smollm2-135m", "smollm2-360m"])
     parser.add_argument("--retrieval", nargs="+", default=["keyword", "semantic", "hybrid", "off"])
+    parser.add_argument("--handwritten-notes", action="store_true",
+                        help="use the hand-written summaries, some of which were written with these cases in view")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     cases = json.loads(args.cases.read_text(encoding="utf-8"))
     with httpx.Client(base_url=args.url, timeout=90, trust_env=False) as client:
-        rows = evaluate(client, cases, args.retrieval, args.models)
+        rows = evaluate(client, cases, args.retrieval, args.models, notes=args.handwritten_notes)
     args.output.write_text(json.dumps({"summary": summaries(rows), "runs": rows}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 

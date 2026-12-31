@@ -1,5 +1,7 @@
+import builtins
 import json
 import sys
+import types
 from types import SimpleNamespace
 
 import httpx
@@ -10,7 +12,7 @@ from app.web import build_web_app
 from core.config import AppConfig, ModelConfig
 from core.schemas import Chunk, SourceType
 from ingest import index_path, save_index
-from models import providers
+from models import loader, providers
 from models.catalog import GIB, MIB, ModelCatalog, estimate_fit
 from models.loader import LlamaCppLLM
 from rag.hybrid import HybridIndex
@@ -43,10 +45,11 @@ def test_provider_discovery_and_generation(tmp_path, monkeypatch, provider, host
         assert key not in request.content.decode()
         body = json.loads(request.content)
         if provider == "openai":
-            assert body["store"] is False
+            assert body["store"] is False and body["max_output_tokens"] > 4000
             assert "Answer the question directly" in body["instructions"]
         if provider == "anthropic":
             assert request.headers["anthropic-version"] == "2023-06-01"
+            assert "temperature" not in body and body["max_tokens"] > 4000
             assert "Answer the question directly" in body["system"]
         if provider == "gemini":
             assert "Answer the question directly" in body["systemInstruction"]["parts"][0]["text"]
@@ -187,3 +190,140 @@ def test_evaluator_stops_on_failed_semantic_setup():
     with httpx.Client(base_url="http://localhost", transport=httpx.MockTransport(respond)) as client:
         with pytest.raises(RuntimeError, match="Semantic setup failed"):
             evaluate(client, [], ["semantic"], [])
+
+
+def test_gguf_import_retries_after_pytorch_provides_the_cuda_libraries(monkeypatch):
+    attempts = []
+    runtime = types.ModuleType("llama_cpp")
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "torch":
+            attempts.append("torch")
+            return types.ModuleType("torch")
+        if name == "llama_cpp":
+            attempts.append("llama_cpp")
+            if attempts == ["llama_cpp"]:
+                raise RuntimeError("libcudart.so.13: cannot open shared object file")
+            return runtime
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    assert loader.import_llama_cpp() is runtime
+    assert attempts == ["llama_cpp", "torch", "llama_cpp"]
+
+
+def test_small_models_quote_the_law_instead_of_explaining_it(tmp_path, monkeypatch):
+    config = AppConfig(index_dir=tmp_path / "indexes", conversations_dir=tmp_path / "conversations",
+                       data_dir=tmp_path / "data", models_dir=tmp_path / "models")
+    index = HybridIndex("legal_global", None)
+    index.add([Chunk(chunk_id="BNS::99", document_id="BNS", section="99", source_type=SourceType.LEGAL,
+                     text="99. Harbor permits.—A harbor permit lasts seven days.")])
+    save_index(index, index_path(config.index_dir / "legal", "legal_global"))
+    asked = []
+
+    class Model:
+        def generate(self, prompt, **kwargs):
+            asked.append(prompt)
+            return "The deposit is returned within ten days [1]."
+
+    monkeypatch.setattr("app.web.load_llm", lambda _: Model())
+    monkeypatch.setattr("app.web.ModelCatalog.config_for", lambda self, identifier: None)
+    with TestClient(build_web_app(config), base_url="http://127.0.0.1") as client:
+        headers = {"X-Workspace": client.post("/api/session").json()["token"]}
+
+        def ask(model, query, sources):
+            return client.post("/api/answer", headers=headers, json={
+                "query": query, "mode": "local", "local_model": model, "sources": sources,
+            }).raise_for_status().json()
+
+        reply = ask("smollm2-360m", "how long does a harbor permit last", "legal")
+        assert reply["answer_kind"] == "excerpts" and "too small" in reply["answer"] and "seven days" in reply["answer"]
+        assert not asked
+        client.post("/api/documents", headers=headers, data={"words": 100}, files={
+            "upload": ("lease.txt", b"The deposit is returned within ten days.", "text/plain"),
+        }).raise_for_status()
+        reply = ask("smollm2-360m", "when is the deposit returned in my lease", "uploads")
+        assert asked and "ten days" in reply["answer"]
+    catalog = ModelCatalog(None, import_dir=tmp_path)
+    assert catalog.explains_law("qwen3-4b") and catalog.explains_law("smollm3-3b")
+    assert not catalog.explains_law("qwen-15b") and not catalog.explains_law("adapter-1")
+
+
+@pytest.mark.parametrize("provider, status, body, message", [
+    ("gemini", 400, {"error": {"details": [{"reason": "API_KEY_INVALID"}]}}, "rejected the key"),
+    ("gemini", 400, {"error": {"message": "Unknown field"}}, "Check the model ID"),
+    ("anthropic", 200, {"content": [], "stop_reason": "refusal"}, "declined to answer"),
+])
+def test_provider_problems_are_explained(monkeypatch, provider, status, body, message):
+    original = httpx.Client
+    transport = httpx.MockTransport(lambda request: httpx.Response(status, json=body))
+    monkeypatch.setattr(providers.httpx, "Client", lambda **kwargs: original(transport=transport, **kwargs))
+    model = providers.CloudLLM(providers.OnlineModel(provider=provider, api_key="synthetic", model="fixture"))
+    with pytest.raises(providers.ProviderError, match=message):
+        model.generate("Question", 64, 0, 0.9)
+
+
+def test_local_drafts_get_a_second_attempt_and_a_meaning_check(tmp_path, monkeypatch):
+    law = "99. Harbor permits.—No person shall enter the harbor without a permit after sunset."
+    config = AppConfig(index_dir=tmp_path / "indexes", conversations_dir=tmp_path / "conversations",
+                       data_dir=tmp_path / "data", models_dir=tmp_path / "models", answer_mode="model")
+    index = HybridIndex("legal_global", None)
+    index.add([Chunk(chunk_id="BNS::99", document_id="BNS", section="99", source_type=SourceType.LEGAL, text=law)])
+    save_index(index, index_path(config.index_dir / "legal", "legal_global"))
+
+    class Model:
+        runs_locally = True
+
+        def generate(self, prompt, **kwargs):
+            prompts.append(prompt)
+            return replies.pop(0)
+
+    monkeypatch.setattr("app.web.load_llm", lambda _: Model())
+    right = "No person shall enter the harbor without a permit after sunset [1]."
+    turned = "A person shall enter the harbor without a permit after sunset [1]."
+    with TestClient(build_web_app(config), base_url="http://127.0.0.1") as client:
+        headers = {"X-Workspace": client.post("/api/session").json()["token"]}
+        for replies, kind, calls in (
+            ([right, "Yes."], "draft", 2),
+            (["Permits cost Rs 500 [1].", right, "yes"], "draft", 3),
+            (["Permits cost Rs 500 [1].", "Still Rs 500 [1]."], "excerpts", 2),
+            ([turned, "No, the law forbids it."], "excerpts", 2),
+        ):
+            prompts = []
+            reply = client.post("/api/answer", headers=headers, json={
+                "query": "harbor permit after sunset", "mode": "local", "sources": "legal",
+            }).raise_for_status().json()
+            assert (reply["answer_kind"], len(prompts)) == (kind, calls)
+            assert "Rs 500" not in reply["answer"] and "A person shall enter" not in reply["answer"]
+
+
+def test_recommended_gguf_is_offered_until_it_is_downloaded(tmp_path, monkeypatch):
+    from models import catalog as catalog_module
+
+    hardware = {
+        "ram_available": 4 * GIB, "ram_total": 8 * GIB, "disk_free": 100 * GIB, "apple_silicon": False,
+        "gpus": [{"free": 6 * GIB, "total": 6 * GIB}], "transformers": True, "gguf": True, "gguf_gpu": True,
+    }
+    monkeypatch.setattr(catalog_module, "hardware_profile", lambda _: hardware)
+    model = catalog_module.CATALOG["qwen3-4b"]
+    catalog = ModelCatalog(None, cache_dir=tmp_path / "cache", import_dir=tmp_path)
+    offered = next(item for item in catalog.inventory()["models"] if item["id"] == model.id)
+    assert offered["downloadable"] and not offered["installed"]
+
+    def download(repo, name, *, revision, token, local_dir):
+        assert (repo, name, revision) == (model.repo, model.gguf, model.revision)
+        path = local_dir / name
+        with path.open("wb") as handle:
+            handle.truncate(model.weights_bytes)
+        return str(path)
+
+    verified = []
+    monkeypatch.setattr(catalog_module, "hf_hub_download", download)
+    monkeypatch.setattr(ModelCatalog, "_verify_weight", lambda self, *args: verified.append(args[1]))
+    catalog._download(model)
+    assert catalog.jobs[model.id]["state"] == "complete" and verified == [model.gguf]
+    inventory = catalog.inventory()
+    assert model.id not in {item["id"] for item in inventory["models"]}
+    imported = next(item for item in inventory["models"] if item["label"] == model.gguf)
+    assert inventory["preferred_model"] == imported["id"] and catalog.explains_law(imported["id"])

@@ -78,6 +78,7 @@ class RetrievedChunk(BaseModel):
     bm25_score: float = 0.0
     dense_score: float = 0.0
     fused_score: float = 0.0
+    passage: str = ""  # the embedded passage closest to the question
     lexical_overlap: float = 0.0
     rerank_score: Optional[float] = None
 

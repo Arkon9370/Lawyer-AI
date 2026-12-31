@@ -1,0 +1,949 @@
+[
+ {
+  "id": "se-796",
+  "query": "Legality of the right to refuse admission by a privately owned restobar",
+  "asked_by": "Anish Ramaswamy",
+  "link": "https://law.stackexchange.com/questions/796/legality-of-the-right-to-refuse-admission-by-a-privately-owned-restobar",
+  "relevant": [
+   "CONSTITUTION::15"
+  ],
+  "style": "human",
+  "cited_as": "Article 15(2) Constitution"
+ },
+ {
+  "id": "se-1147",
+  "query": "Is my bond (employee contract) legal in India?",
+  "asked_by": "Vinay Jain",
+  "link": "https://law.stackexchange.com/questions/1147/is-my-bond-employee-contract-legal-in-india",
+  "relevant": [
+   "CONSTITUTION::23",
+   "CONSTITUTION::24"
+  ],
+  "style": "human",
+  "cited_as": "Articles 23 and 24 Constitution"
+ },
+ {
+  "id": "se-1587",
+  "query": "Is there any legal provision in India that bans watching obscene material in private?",
+  "asked_by": "Sagnik Sarkar",
+  "link": "https://law.stackexchange.com/questions/1587/is-there-any-legal-provision-in-india-that-bans-watching-obscene-material-in-pri",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Information Technology Act, 2000 (answer says 'Bill')",
+  "law": "Information Technology Act, 2000 (answer says 'Bill')"
+ },
+ {
+  "id": "se-3612",
+  "query": "Can I post edited comedy images of Indian politician in social website",
+  "asked_by": "A Umar Mukthar",
+  "link": "https://law.stackexchange.com/questions/3612/can-i-post-edited-comedy-images-of-indian-politician-in-social-website",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Information Technology Act, 2000",
+  "law": "Information Technology Act, 2000"
+ },
+ {
+  "id": "se-6037",
+  "query": "Can gender fraud be used to nullify a marriage in India?",
+  "asked_by": "Surijah Mann",
+  "link": "https://law.stackexchange.com/questions/6037/can-gender-fraud-be-used-to-nullify-a-marriage-in-india",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Hindu Marriage Act, 1955",
+  "law": "Hindu Marriage Act, 1955"
+ },
+ {
+  "id": "se-6421",
+  "query": "Is email legally same as telegraph?",
+  "asked_by": "Harsh",
+  "link": "https://law.stackexchange.com/questions/6421/is-email-legally-same-as-telegraph",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Indian Telegraph Act, 1885",
+  "law": "Indian Telegraph Act, 1885"
+ },
+ {
+  "id": "se-7209",
+  "query": "Use of encryption and storage of personal information on website based in India",
+  "asked_by": "Vinod Kumar",
+  "link": "https://law.stackexchange.com/questions/7209/use-of-encryption-and-storage-of-personal-information-on-website-based-in-india",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Information Technology Act, 2000",
+  "law": "Information Technology Act, 2000"
+ },
+ {
+  "id": "se-8611",
+  "query": "Converting to a minority religion in India?",
+  "asked_by": "Wally",
+  "link": "https://law.stackexchange.com/questions/8611/converting-to-a-minority-religion-in-india",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Hindu Marriage Act, 1955; Hindu Succession Act, 1956",
+  "law": "Hindu Marriage Act, 1955; Hindu Succession Act, 1956"
+ },
+ {
+  "id": "se-10807",
+  "query": "How to Create an Alumni Association in India",
+  "asked_by": "Prashant",
+  "link": "https://law.stackexchange.com/questions/10807/how-to-create-an-alumni-association-in-india",
+  "relevant": [
+   "CONSTITUTION::19"
+  ],
+  "style": "human",
+  "cited_as": "Article 19(1)(a) Constitution (as numbered by the answer)"
+ },
+ {
+  "id": "se-14014",
+  "query": "How to stop pyramid MLM in India",
+  "asked_by": "hkchakladar",
+  "link": "https://law.stackexchange.com/questions/14014/how-to-stop-pyramid-mlm-in-india",
+  "relevant": [
+   "BNSS::173"
+  ],
+  "style": "human",
+  "cited_as": "Section 154 CrPC"
+ },
+ {
+  "id": "se-14689",
+  "query": "Can the police arrest me for marrying an underage (17 year old) girl?",
+  "asked_by": "Abdul",
+  "link": "https://law.stackexchange.com/questions/14689/can-the-police-arrest-me-for-marrying-an-underage-17-year-old-girl",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Prohibition of Child Marriage Act, 2006",
+  "law": "Prohibition of Child Marriage Act, 2006"
+ },
+ {
+  "id": "se-14713",
+  "query": "Will using a cover of a song in a film free me from legal obligations?",
+  "asked_by": "Black Dagger",
+  "link": "https://law.stackexchange.com/questions/14713/will-using-a-cover-of-a-song-in-a-film-free-me-from-legal-obligations",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Copyright Act, 1957",
+  "law": "Copyright Act, 1957"
+ },
+ {
+  "id": "se-16054",
+  "query": "Student Rights In India",
+  "asked_by": "Umang Patwa",
+  "link": "https://law.stackexchange.com/questions/16054/student-rights-in-india",
+  "relevant": [
+   "CONSTITUTION::19",
+   "CONSTITUTION::21A",
+   "CONSTITUTION::21"
+  ],
+  "style": "human",
+  "cited_as": "Articles 19(1)(a), 21A and 21 Constitution"
+ },
+ {
+  "id": "se-16115",
+  "query": "Copyright expiration and public domain of books",
+  "asked_by": "Pandya",
+  "link": "https://law.stackexchange.com/questions/16115/copyright-expiration-and-public-domain-of-books",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Copyright Act, 1957",
+  "law": "Copyright Act, 1957"
+ },
+ {
+  "id": "se-17448",
+  "query": "Pay for unused vacation: Can India employer refuse to encash leaves?",
+  "asked_by": "Ram Sharma",
+  "link": "https://law.stackexchange.com/questions/17448/pay-for-unused-vacation-can-india-employer-refuse-to-encash-leaves",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Factories Act, 1948",
+  "law": "Factories Act, 1948"
+ },
+ {
+  "id": "se-18108",
+  "query": "What is the difference between Article 10 and Article 11 of the Indian Constitution",
+  "asked_by": "Jay Chakra",
+  "link": "https://law.stackexchange.com/questions/18108/what-is-the-difference-between-article-10-and-article-11-of-the-indian-constitut",
+  "relevant": [
+   "CONSTITUTION::10",
+   "CONSTITUTION::11"
+  ],
+  "style": "human",
+  "cited_as": "Articles 10 and 11 Constitution"
+ },
+ {
+  "id": "se-18957",
+  "query": "Is it legal in India to sedate someone without consent and put them in an ambulance?",
+  "asked_by": "Lawyers Anonymous",
+  "link": "https://law.stackexchange.com/questions/18957/is-it-legal-in-india-to-sedate-someone-without-consent-and-put-them-in-an-ambula",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Mental Health Act, 1987",
+  "law": "Mental Health Act, 1987"
+ },
+ {
+  "id": "se-21262",
+  "query": "Is the killing of human being less punishable than that of a cow in India because of British Common Law?",
+  "asked_by": "user366312",
+  "link": "https://law.stackexchange.com/questions/21262/is-the-killing-of-human-being-less-punishable-than-that-of-a-cow-in-india-becaus",
+  "relevant": [
+   "BNS::103",
+   "BNS::325",
+   "CONSTITUTION::48"
+  ],
+  "style": "human",
+  "cited_as": "Sections 302 and 429 IPC; Article 48 Constitution"
+ },
+ {
+  "id": "se-21988",
+  "query": "Will a site get into trouble if it's users use it's resources for unethical/unhealthy things on the internet?",
+  "asked_by": "Parthapratim Neog",
+  "link": "https://law.stackexchange.com/questions/21988/will-a-site-get-into-trouble-if-its-users-use-its-resources-for-unethical-unhe",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Information Technology Act, 2000",
+  "law": "Information Technology Act, 2000"
+ },
+ {
+  "id": "se-23175",
+  "query": "Can a person legally convert to any religion including very minor religions in India or disavow all religion?",
+  "asked_by": "Wally",
+  "link": "https://law.stackexchange.com/questions/23175/can-a-person-legally-convert-to-any-religion-including-very-minor-religions-in-i",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Aadhaar Act, 2016",
+  "law": "Aadhaar Act, 2016"
+ },
+ {
+  "id": "se-23525",
+  "query": "Self incrimination during medical examination",
+  "asked_by": "JM97",
+  "link": "https://law.stackexchange.com/questions/23525/self-incrimination-during-medical-examination",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Code of Medical Ethics Regulations",
+  "law": "Code of Medical Ethics Regulations"
+ },
+ {
+  "id": "se-23689",
+  "query": "Can't a state in India challenge the Parliament in court?",
+  "asked_by": "muru",
+  "link": "https://law.stackexchange.com/questions/23689/cant-a-state-in-india-challenge-the-parliament-in-court",
+  "relevant": [
+   "CONSTITUTION::246"
+  ],
+  "style": "human",
+  "cited_as": "Article 246 Constitution"
+ },
+ {
+  "id": "se-26434",
+  "query": "Do citizens of India have a legal right ask a website to delete their personal information?",
+  "asked_by": "Youbecks003",
+  "link": "https://law.stackexchange.com/questions/26434/do-citizens-of-india-have-a-legal-right-ask-a-website-to-delete-their-personal-i",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Information Technology Act, 2000",
+  "law": "Information Technology Act, 2000"
+ },
+ {
+  "id": "se-26616",
+  "query": "Can I use the copyright symbol on my website without registration of copyright in India?",
+  "asked_by": "Raj",
+  "link": "https://law.stackexchange.com/questions/26616/can-i-use-the-copyright-symbol-on-my-website-without-registration-of-copyright-i",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Copyright Act, 1957",
+  "law": "Copyright Act, 1957"
+ },
+ {
+  "id": "se-27071",
+  "query": "Can the Judiciary change the due process outlined in a law?",
+  "asked_by": "Firelord",
+  "link": "https://law.stackexchange.com/questions/27071/can-the-judiciary-change-the-due-process-outlined-in-a-law",
+  "relevant": [
+   "CONSTITUTION::13",
+   "CONSTITUTION::142",
+   "CONSTITUTION::21"
+  ],
+  "style": "human",
+  "cited_as": "Articles 13, 142 and 21 Constitution"
+ },
+ {
+  "id": "se-28126",
+  "query": "What is the punishment for misusing Aadhar card details in India.?",
+  "asked_by": "RAJESH KUMAR ARUMUGAM",
+  "link": "https://law.stackexchange.com/questions/28126/what-is-the-punishment-for-misusing-aadhar-card-details-in-india",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Aadhaar Act, 2016",
+  "law": "Aadhaar Act, 2016"
+ },
+ {
+  "id": "se-33253",
+  "query": "Is Scheduled Caste and Scheduled Tribe (Prevention of Atrocities) Act, 1989 applicable for a person Scheduled Cast or Scheduled Tribe itself?",
+  "asked_by": "Swapnil",
+  "link": "https://law.stackexchange.com/questions/33253/is-scheduled-caste-and-scheduled-tribe-prevention-of-atrocities-act-1989-appl",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Scheduled Castes and Scheduled Tribes (Prevention of Atrocities) Act, 1989",
+  "law": "Scheduled Castes and Scheduled Tribes (Prevention of Atrocities) Act, 1989"
+ },
+ {
+  "id": "se-37996",
+  "query": "Can I destroy intellectual property (code) if I don't get paid, India?",
+  "asked_by": "Adam",
+  "link": "https://law.stackexchange.com/questions/37996/can-i-destroy-intellectual-property-code-if-i-dont-get-paid-india",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Copyright Act, 1957; Code of Civil Procedure, 1908",
+  "law": "Copyright Act, 1957; Code of Civil Procedure, 1908"
+ },
+ {
+  "id": "se-38034",
+  "query": "To whom does the Vice President of India submit his resignation?",
+  "asked_by": "Nandy",
+  "link": "https://law.stackexchange.com/questions/38034/to-whom-does-the-vice-president-of-india-submit-his-resignation",
+  "relevant": [
+   "CONSTITUTION::65",
+   "CONSTITUTION::67"
+  ],
+  "style": "human",
+  "cited_as": "Articles 65 and 67 Constitution"
+ },
+ {
+  "id": "se-40404",
+  "query": "What is the meaning of omission of a section from any act of legislature",
+  "asked_by": "ShivCK",
+  "link": "https://law.stackexchange.com/questions/40404/what-is-the-meaning-of-omission-of-a-section-from-any-act-of-legislature",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Representation of the People Act, 1951",
+  "law": "Representation of the People Act, 1951"
+ },
+ {
+  "id": "se-41003",
+  "query": "Making of a will",
+  "asked_by": "Jasbir singh",
+  "link": "https://law.stackexchange.com/questions/41003/making-of-a-will",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Indian Succession Act, 1925",
+  "law": "Indian Succession Act, 1925"
+ },
+ {
+  "id": "se-41451",
+  "query": "How much trouble would a company be for using pirated software and ripping off online course videos and selling them as their own",
+  "asked_by": "NoctisXLuna",
+  "link": "https://law.stackexchange.com/questions/41451/how-much-trouble-would-a-company-be-for-using-pirated-software-and-ripping-off-o",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Copyright Act, 1957; Trade Marks Act, 1999",
+  "law": "Copyright Act, 1957; Trade Marks Act, 1999"
+ },
+ {
+  "id": "se-42321",
+  "query": "Triple Talaq Bill introduced in Indian Parliament",
+  "asked_by": "Noeshel ",
+  "link": "https://law.stackexchange.com/questions/42321/triple-talaq-bill-introduced-in-indian-parliament",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Muslim Women (Protection of Rights on Marriage) Act, 2019",
+  "law": "Muslim Women (Protection of Rights on Marriage) Act, 2019"
+ },
+ {
+  "id": "se-47406",
+  "query": "Can a state stop implementation of a bill passed in the parliament?",
+  "asked_by": "Stupid_Intern",
+  "link": "https://law.stackexchange.com/questions/47406/can-a-state-stop-implementation-of-a-bill-passed-in-the-parliament",
+  "relevant": [
+   "CONSTITUTION::246"
+  ],
+  "style": "human",
+  "cited_as": "Article 246 Constitution"
+ },
+ {
+  "id": "se-49520",
+  "query": "Do sanskrit-mottos from religious texts violate secularism in India?",
+  "asked_by": "ShivCK",
+  "link": "https://law.stackexchange.com/questions/49520/do-sanskrit-mottos-from-religious-texts-violate-secularism-in-india",
+  "relevant": [
+   "CONSTITUTION::25"
+  ],
+  "style": "human",
+  "cited_as": "Article 25 Constitution"
+ },
+ {
+  "id": "se-51075",
+  "query": "Can a minor get a copyright registered in India?",
+  "asked_by": "compenthusiast",
+  "link": "https://law.stackexchange.com/questions/51075/can-a-minor-get-a-copyright-registered-in-india",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Copyright Rules, 2013",
+  "law": "Copyright Rules, 2013"
+ },
+ {
+  "id": "se-52253",
+  "query": "Personal mobile device monitoring by employer legal or not?",
+  "asked_by": "Rolen Koh",
+  "link": "https://law.stackexchange.com/questions/52253/personal-mobile-device-monitoring-by-employer-legal-or-not",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Information Technology Act, 2000",
+  "law": "Information Technology Act, 2000"
+ },
+ {
+  "id": "se-54897",
+  "query": "Therapist-Client Confidentiality and Limits",
+  "asked_by": "FoundABetterName",
+  "link": "https://law.stackexchange.com/questions/54897/therapist-client-confidentiality-and-limits",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Mental Healthcare Act, 2017",
+  "law": "Mental Healthcare Act, 2017"
+ },
+ {
+  "id": "se-55521",
+  "query": "Contempt of Court Outside of the Court",
+  "asked_by": "FoundABetterName",
+  "link": "https://law.stackexchange.com/questions/55521/contempt-of-court-outside-of-the-court",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Contempt of Courts Act, 1971",
+  "law": "Contempt of Courts Act, 1971"
+ },
+ {
+  "id": "se-57534",
+  "query": "Constitutional validity of financial regulation of individuals",
+  "asked_by": "user17144",
+  "link": "https://law.stackexchange.com/questions/57534/constitutional-validity-of-financial-regulation-of-individuals",
+  "relevant": [
+   "CONSTITUTION::302",
+   "CONSTITUTION::304",
+   "CONSTITUTION::44"
+  ],
+  "style": "human",
+  "cited_as": "Articles 302, 304 and 44 Constitution"
+ },
+ {
+  "id": "se-58076",
+  "query": "Am I required to provide for my abusive parents' life after I move out?",
+  "asked_by": "user35332",
+  "link": "https://law.stackexchange.com/questions/58076/am-i-required-to-provide-for-my-abusive-parents-life-after-i-move-out",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Maintenance and Welfare of Parents and Senior Citizens Act, 2007",
+  "law": "Maintenance and Welfare of Parents and Senior Citizens Act, 2007"
+ },
+ {
+  "id": "se-58673",
+  "query": "Is using proxies to circumvent rate limit to scrape data legal?",
+  "asked_by": "vaidhyanathan chandramouli",
+  "link": "https://law.stackexchange.com/questions/58673/is-using-proxies-to-circumvent-rate-limit-to-scrape-data-legal",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Information Technology Act, 2000",
+  "law": "Information Technology Act, 2000"
+ },
+ {
+  "id": "se-59581",
+  "query": "Are Indian police allowed by law to slap citizens?",
+  "asked_by": "Franck Dernoncourt",
+  "link": "https://law.stackexchange.com/questions/59581/are-indian-police-allowed-by-law-to-slap-citizens",
+  "relevant": [
+   "BNSS::148"
+  ],
+  "style": "human",
+  "cited_as": "Section 129 CrPC"
+ },
+ {
+  "id": "se-59759",
+  "query": "Is online lottery legal in India?",
+  "asked_by": "paul",
+  "link": "https://law.stackexchange.com/questions/59759/is-online-lottery-legal-in-india",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Uttar Pradesh Unauthorised Lottery (Prevention) Act, 1995",
+  "law": "Uttar Pradesh Unauthorised Lottery (Prevention) Act, 1995"
+ },
+ {
+  "id": "se-60723",
+  "query": "How are corporations imprisoned?",
+  "asked_by": "savegoodlyfnotendorsanswerhere",
+  "link": "https://law.stackexchange.com/questions/60723/how-are-corporations-imprisoned",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Foreign Exchange Regulation Act, 1973",
+  "law": "Foreign Exchange Regulation Act, 1973"
+ },
+ {
+  "id": "se-61196",
+  "query": "Who is responsible for comments on YouTube?",
+  "asked_by": "savegoodlyfnotendorsanswerhere",
+  "link": "https://law.stackexchange.com/questions/61196/who-is-responsible-for-comments-on-youtube",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Information Technology Act, 2000",
+  "law": "Information Technology Act, 2000"
+ },
+ {
+  "id": "se-61625",
+  "query": "What is the legality of atheist marriage among consanguineous couples in India?",
+  "asked_by": "idle words",
+  "link": "https://law.stackexchange.com/questions/61625/what-is-the-legality-of-atheist-marriage-among-consanguineous-couples-in-india",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Special Marriage Act, 1954",
+  "law": "Special Marriage Act, 1954"
+ },
+ {
+  "id": "se-61704",
+  "query": "Is marriage rejection on the basis of caste a criminal offence?",
+  "asked_by": "RC0993",
+  "link": "https://law.stackexchange.com/questions/61704/is-marriage-rejection-on-the-basis-of-caste-a-criminal-offence",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Scheduled Castes and Scheduled Tribes (Prevention of Atrocities) Act, 1989",
+  "law": "Scheduled Castes and Scheduled Tribes (Prevention of Atrocities) Act, 1989"
+ },
+ {
+  "id": "se-61726",
+  "query": "Is not recognising a marriage based on gender of one person gender-based discrimination?",
+  "asked_by": "user36520",
+  "link": "https://law.stackexchange.com/questions/61726/is-not-recognising-a-marriage-based-on-gender-of-one-person-gender-based-discrim",
+  "relevant": [
+   "CONSTITUTION::15"
+  ],
+  "style": "human",
+  "cited_as": "Article 15 Constitution"
+ },
+ {
+  "id": "se-65474",
+  "query": "Is asking for quantification tantamount to challenging a will?",
+  "asked_by": "Everyone",
+  "link": "https://law.stackexchange.com/questions/65474/is-asking-for-quantification-tantamount-to-challenging-a-will",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Indian Succession Act, 1925",
+  "law": "Indian Succession Act, 1925"
+ },
+ {
+  "id": "se-66902",
+  "query": "Interim maintenance in case of void marriage",
+  "asked_by": "Nidhi Sharma",
+  "link": "https://law.stackexchange.com/questions/66902/interim-maintenance-in-case-of-void-marriage",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Hindu Marriage Act, 1955",
+  "law": "Hindu Marriage Act, 1955"
+ },
+ {
+  "id": "se-67023",
+  "query": "Does a testator have the power to deny challenge?",
+  "asked_by": "Everyone",
+  "link": "https://law.stackexchange.com/questions/67023/does-a-testator-have-the-power-to-deny-challenge",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Indian Succession Act, 1925",
+  "law": "Indian Succession Act, 1925"
+ },
+ {
+  "id": "se-67930",
+  "query": "Regulation of P2P lending in India",
+  "asked_by": "ShivCK",
+  "link": "https://law.stackexchange.com/questions/67930/regulation-of-p2p-lending-in-india",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "RBI Master Directions on Peer to Peer Lending Platforms, 2017",
+  "law": "RBI Master Directions on Peer to Peer Lending Platforms, 2017"
+ },
+ {
+  "id": "se-70982",
+  "query": "By what power are High Courts in India able to direct the Centre?",
+  "asked_by": "Gary 2",
+  "link": "https://law.stackexchange.com/questions/70982/by-what-power-are-high-courts-in-india-able-to-direct-the-centre",
+  "relevant": [
+   "CONSTITUTION::226"
+  ],
+  "style": "human",
+  "cited_as": "\"art 224\" Constitution (answer's number is a slip; the text it quotes is Article 226)"
+ },
+ {
+  "id": "se-70988",
+  "query": "Is keeping weed/ganja for one time usage (for one person) a crime in India?",
+  "asked_by": "AConsumer",
+  "link": "https://law.stackexchange.com/questions/70988/is-keeping-weed-ganja-for-one-time-usage-for-one-person-a-crime-in-india",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Narcotic Drugs and Psychotropic Substances Act, 1985",
+  "law": "Narcotic Drugs and Psychotropic Substances Act, 1985"
+ },
+ {
+  "id": "se-71182",
+  "query": "What are the consequences of having multiple wives as a Hindu in India?",
+  "asked_by": "Brian",
+  "link": "https://law.stackexchange.com/questions/71182/what-are-the-consequences-of-having-multiple-wives-as-a-hindu-in-india",
+  "relevant": [
+   "BNS::82"
+  ],
+  "style": "human",
+  "cited_as": "Sections 494 and 495 IPC"
+ },
+ {
+  "id": "se-71239",
+  "query": "Noise complaint to neighbouring shop",
+  "asked_by": "Vikalp Patel",
+  "link": "https://law.stackexchange.com/questions/71239/noise-complaint-to-neighbouring-shop",
+  "relevant": [
+   "BNS::270",
+   "BNSS::152"
+  ],
+  "style": "human",
+  "cited_as": "Section 268 IPC; Section 133 CrPC"
+ },
+ {
+  "id": "se-72761",
+  "query": "Legal status of pre-natal gender screening by Indians outside India",
+  "asked_by": "ShivCK",
+  "link": "https://law.stackexchange.com/questions/72761/legal-status-of-pre-natal-gender-screening-by-indians-outside-india",
+  "relevant": [
+   "BNS::1",
+   "BNSS::335"
+  ],
+  "style": "human",
+  "cited_as": "Section 4(1) IPC; Section 299 CrPC"
+ },
+ {
+  "id": "se-73148",
+  "query": "Failing to renounce Indian citizenship",
+  "asked_by": "domotorp",
+  "link": "https://law.stackexchange.com/questions/73148/failing-to-renounce-indian-citizenship",
+  "relevant": [],
+  "style": "outside-library",
+  "cited_as": "Citizenship Act, 1955; Passports Act, 1967",
+  "law": "Citizenship Act, 1955; Passports Act, 1967"
+ },
+ {
+  "id": "se-74669",
+  "query": "Jurisdiction of file a complaint of a party who fraudulantly denies the contract",
+  "asked_by": "B.Balamanigandan",
+  "link": "https://law.stackexchange.com/questions/74669/jurisdiction-of-file-a-complaint-of-a-party-who-fraudulantly-denies-the-contract",
+  "relevant": [
+   "BNSS::197",
+   "BNSS::198",
+   "BNSS::508"
+  ],
+  "style": "human",
+  "cited_as": "Sections 177, 178 and 462 CrPC"
+ },
+ {
+  "id": "se-77520",
+  "query": "A beggar forced me to give money",
+  "asked_by": "ShivCK",
+  "link": "https://law.stackexchange.com/questions/77520/a-beggar-forced-me-to-give-money",
+  "relevant": [
+   "BNS::329",
+   "BNS::351",
+   "BNS::308"
+  ],
+  "style": "human",
+  "cited_as": "Sections 441, 447, 503 and 385 IPC"
+ },
+ {
+  "id": "se-78780",
+  "query": "Challenges of being an atheist in India",
+  "asked_by": "ShivCK",
+  "link": "https://law.stackexchange.com/questions/78780/challenges-of-being-an-atheist-in-india",
+  "relevant": [
+   "BNS::299"
+  ],
+  "style": "human",
+  "cited_as": "Section 295A IPC"
+ },
+ {
+  "id": "se-78962",
+  "query": "Can hospitals run by trusts discriminate based on religion in India",
+  "asked_by": "ShivCK",
+  "link": "https://law.stackexchange.com/questions/78962/can-hospitals-run-by-trusts-discriminate-based-on-religion-in-india",
+  "relevant": [
+   "CONSTITUTION::15"
+  ],
+  "style": "human",
+  "cited_as": "Article 15 Constitution"
+ },
+ {
+  "id": "se-79467",
+  "query": "Is justifying communal violence not illegal?",
+  "asked_by": "ShivCK",
+  "link": "https://law.stackexchange.com/questions/79467/is-justifying-communal-violence-not-illegal",
+  "relevant": [
+   "CONSTITUTION::19"
+  ],
+  "style": "human",
+  "cited_as": "Article 19 Constitution"
+ },
+ {
+  "id": "se-81907",
+  "query": "What is a Writ and who can issue one?",
+  "asked_by": "Newbie",
+  "link": "https://law.stackexchange.com/questions/81907/what-is-a-writ-and-who-can-issue-one",
+  "relevant": [
+   "CONSTITUTION::32",
+   "CONSTITUTION::139",
+   "CONSTITUTION::226"
+  ],
+  "style": "human",
+  "cited_as": "Articles 32, 139 and 226 Constitution"
+ },
+ {
+  "id": "se-84319",
+  "query": "How would the first constitution of India interpret hijab in the classrooms?",
+  "asked_by": "user366312",
+  "link": "https://law.stackexchange.com/questions/84319/how-would-the-first-constitution-of-india-interpret-hijab-in-the-classrooms",
+  "relevant": [
+   "CONSTITUTION::25"
+  ],
+  "style": "human",
+  "cited_as": "Article 25(2)(b) Constitution"
+ },
+ {
+  "id": "se-84333",
+  "query": "Is it non constitutional to remove identity based laws from the Indian constitution?",
+  "asked_by": "Brian",
+  "link": "https://law.stackexchange.com/questions/84333/is-it-non-constitutional-to-remove-identity-based-laws-from-the-indian-constitut",
+  "relevant": [
+   "CONSTITUTION::14",
+   "CONSTITUTION::25"
+  ],
+  "style": "human",
+  "cited_as": "Articles 14 and 25(2) Constitution"
+ },
+ {
+  "id": "se-88330",
+  "query": "What is the status of polygamy for Hindus in Goa?",
+  "asked_by": "whoisit",
+  "link": "https://law.stackexchange.com/questions/88330/what-is-the-status-of-polygamy-for-hindus-in-goa",
+  "relevant": [
+   "CONSTITUTION::254",
+   "CONSTITUTION::44",
+   "BNS::82"
+  ],
+  "style": "human",
+  "cited_as": "Articles 254(2) and 44 Constitution; Section 494 IPC"
+ },
+ {
+  "id": "se-88442",
+  "query": "What would the punishment be for an accidental killing, provoked by threats of sharing a video of the attacker naked?",
+  "asked_by": "Anshuman Dwivedi",
+  "link": "https://law.stackexchange.com/questions/88442/what-would-the-punishment-be-for-an-accidental-killing-provoked-by-threats-of-s",
+  "relevant": [
+   "BNS::106"
+  ],
+  "style": "human",
+  "cited_as": "Section 304A IPC"
+ },
+ {
+  "id": "se-89677",
+  "query": "What is the scope of Indian Penal Code section 354?",
+  "asked_by": "rahulgupta",
+  "link": "https://law.stackexchange.com/questions/89677/what-is-the-scope-of-indian-penal-code-section-354",
+  "relevant": [
+   "BNS::74"
+  ],
+  "style": "human",
+  "cited_as": "Section 354 IPC"
+ },
+ {
+  "id": "se-89755",
+  "query": "what does \"abetment\" mean within the context of Prevention of corruption act 2018 (India)?",
+  "asked_by": "user49663",
+  "link": "https://law.stackexchange.com/questions/89755/what-does-abetment-mean-within-the-context-of-prevention-of-corruption-act-201",
+  "relevant": [
+   "BNS::45"
+  ],
+  "style": "human",
+  "cited_as": "Section 107 IPC"
+ },
+ {
+  "id": "se-90079",
+  "query": "in India how prevalent is dowry and what effect does anti dowry legislation have on it?",
+  "asked_by": "user49663",
+  "link": "https://law.stackexchange.com/questions/90079/in-india-how-prevalent-is-dowry-and-what-effect-does-anti-dowry-legislation-have",
+  "relevant": [
+   "BNS::85",
+   "BNS::86"
+  ],
+  "style": "human",
+  "cited_as": "Section 498A IPC"
+ },
+ {
+  "id": "se-90164",
+  "query": "What parts of the Code of Criminal Procedure deal with appeal from a sentence?",
+  "asked_by": "user49663",
+  "link": "https://law.stackexchange.com/questions/90164/what-parts-of-the-code-of-criminal-procedure-deal-with-appeal-from-a-sentence",
+  "relevant": [
+   "BNSS::415",
+   "BNSS::416",
+   "BNSS::417",
+   "BNSS::426"
+  ],
+  "style": "human",
+  "cited_as": "Sections 374, 375, 376 and 385 CrPC"
+ },
+ {
+  "id": "se-90233",
+  "query": "In CrPc (India) can a court discharge or dismiss a complaint against the accused even if a prima facie case is made out against them?",
+  "asked_by": "user49663",
+  "link": "https://law.stackexchange.com/questions/90233/in-crpc-india-can-a-court-discharge-or-dismiss-a-complaint-against-the-accused",
+  "relevant": [
+   "BNSS::250",
+   "BNSS::262",
+   "BNSS::268"
+  ],
+  "style": "human",
+  "cited_as": "Sections 227, 239 and 245 CrPC"
+ },
+ {
+  "id": "se-91306",
+  "query": "How is untouchability defined in Indian law?",
+  "asked_by": "user49663",
+  "link": "https://law.stackexchange.com/questions/91306/how-is-untouchability-defined-in-indian-law",
+  "relevant": [
+   "CONSTITUTION::17",
+   "CONSTITUTION::341"
+  ],
+  "style": "human",
+  "cited_as": "Articles 17 and 341 Constitution"
+ },
+ {
+  "id": "se-91682",
+  "query": "how long can someone be detained in Police and Judicial custody in India?",
+  "asked_by": "user49663",
+  "link": "https://law.stackexchange.com/questions/91682/how-long-can-someone-be-detained-in-police-and-judicial-custody-in-india",
+  "relevant": [
+   "BNSS::187",
+   "BNSS::479"
+  ],
+  "style": "human",
+  "cited_as": "Sections 167 and 436A CrPC"
+ },
+ {
+  "id": "se-92049",
+  "query": "Are there laws in India against child violence outside schools?",
+  "asked_by": "user49663",
+  "link": "https://law.stackexchange.com/questions/92049/are-there-laws-in-india-against-child-violence-outside-schools",
+  "relevant": [
+   "BNS::129",
+   "BNS::131",
+   "BNS::128",
+   "BNS::130"
+  ],
+  "style": "human",
+  "cited_as": "Sections 350, 352, 349 and 351 IPC"
+ },
+ {
+  "id": "se-92114",
+  "query": "I need help finding case law regarding CrPC 432 and 433?",
+  "asked_by": "user49663",
+  "link": "https://law.stackexchange.com/questions/92114/i-need-help-finding-case-law-regarding-crpc-432-and-433",
+  "relevant": [
+   "BNSS::473",
+   "BNSS::474",
+   "BNSS::475"
+  ],
+  "style": "human",
+  "cited_as": "Sections 432, 433 and 433A CrPC"
+ },
+ {
+  "id": "se-93980",
+  "query": "Can the people who let their animals roam on the road be punished?",
+  "asked_by": "ShivCK",
+  "link": "https://law.stackexchange.com/questions/93980/can-the-people-who-let-their-animals-roam-on-the-road-be-punished",
+  "relevant": [
+   "BNS::285",
+   "BNS::291"
+  ],
+  "style": "human",
+  "cited_as": "Sections 283 and 289 IPC"
+ },
+ {
+  "id": "se-95231",
+  "query": "Why are \"sex\" and \"place of birth\" omitted in some of the clauses of the Indian constitution?",
+  "asked_by": "Inquisitive",
+  "link": "https://law.stackexchange.com/questions/95231/why-are-sex-and-place-of-birth-omitted-in-some-of-the-clauses-of-the-indian",
+  "relevant": [
+   "CONSTITUTION::29"
+  ],
+  "style": "human",
+  "cited_as": "Article 29 Constitution"
+ },
+ {
+  "id": "se-95905",
+  "query": "What describes a consent when people take loan?",
+  "asked_by": "Gary 2",
+  "link": "https://law.stackexchange.com/questions/95905/what-describes-a-consent-when-people-take-loan",
+  "relevant": [
+   "ICA::13"
+  ],
+  "style": "human",
+  "cited_as": "Section 13 Contract Act"
+ },
+ {
+  "id": "se-103540",
+  "query": "What is considered 'Property' in the constitutional Right to Property in India?",
+  "asked_by": "EMS",
+  "link": "https://law.stackexchange.com/questions/103540/what-is-considered-property-in-the-constitutional-right-to-property-in-india",
+  "relevant": [
+   "CONSTITUTION::300A"
+  ],
+  "style": "human",
+  "cited_as": "Article 300A Constitution"
+ },
+ {
+  "id": "se-109813",
+  "query": "If a private school is forcing a child to get a specific hairstyle, can it be considered as child rights violation in India?",
+  "asked_by": "Raghav vaidya",
+  "link": "https://law.stackexchange.com/questions/109813/if-a-private-school-is-forcing-a-child-to-get-a-specific-hairstyle-can-it-be-co",
+  "relevant": [
+   "CONSTITUTION::14",
+   "CONSTITUTION::15"
+  ],
+  "style": "human",
+  "cited_as": "Articles 14 and 15 Constitution"
+ },
+ {
+  "id": "se-111008",
+  "query": "Which laws (if any) consider offence to do acts of self harm or suicide in public protest In Indian penal code?",
+  "asked_by": "user95163",
+  "link": "https://law.stackexchange.com/questions/111008/which-laws-if-any-consider-offence-to-do-acts-of-self-harm-or-suicide-in-publi",
+  "relevant": [
+   "BNS::226"
+  ],
+  "style": "human",
+  "cited_as": "Section 226 BNS"
+ },
+ {
+  "id": "se-111206",
+  "query": "In India, can speech that expresses a religious belief be prohibited by hate speech laws?",
+  "asked_by": "user95818",
+  "link": "https://law.stackexchange.com/questions/111206/in-india-can-speech-that-expresses-a-religious-belief-be-prohibited-by-hate-spe",
+  "relevant": [
+   "CONSTITUTION::19",
+   "BNS::299",
+   "BNS::196",
+   "BNS::353"
+  ],
+  "style": "human",
+  "cited_as": "Article 19(2) Constitution; Sections 299, 196 and 353(2) BNS"
+ },
+ {
+  "id": "se-112264",
+  "query": "Is criticism/questioning of objective morality of religions legally allowed in Indian law keeping in mind 295A of IPC?",
+  "asked_by": "user97068",
+  "link": "https://law.stackexchange.com/questions/112264/is-criticism-questioning-of-objective-morality-of-religions-legally-allowed-in-i",
+  "relevant": [
+   "CONSTITUTION::19",
+   "BNS::299"
+  ],
+  "style": "human",
+  "cited_as": "Article 19 Constitution; Section 295A IPC"
+ }
+]

@@ -8,6 +8,7 @@ __pycache__/
 !/indexes/legal/
 /indexes/legal/*
 !/indexes/legal/legal_global.pkl
+!/indexes/legal/legal_vectors.npz
 conversations/
 history.sqlite3*
 # Model weights are downloaded on demand, never committed.
