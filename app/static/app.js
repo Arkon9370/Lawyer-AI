@@ -12,6 +12,8 @@ let inventory;
 let modelPoll;
 let catalogRefresh;
 let semanticPoll;
+let semanticRequested = false;
+let retrievalChosen = false;
 let activePage = "chat";
 let chatTopic = "";
 let profile = null;
@@ -273,7 +275,17 @@ function showTrainingJobs(jobs) {
     if (job.metrics) {
       const metrics = job.metrics;
       row.append(element("small", `Held-out loss ${metrics.evaluation_loss_before} → ${metrics.evaluation_loss_after} · ${metrics.training_rows} train / ${metrics.evaluation_rows} evaluation rows${metrics.skipped_overlength ? ` · ${metrics.skipped_overlength} too long` : ""}`));
-      row.append(button("Use in Chat", () => trainingAction(async () => {
+      if (metrics.verdict) {
+        const { exam_before: was, exam_after: now } = metrics;
+        row.append(element("small", `Reading exam ${was.reading} → ${now.reading} of ${now.reading_total} · Match with held-out answers ${Math.round(was.held_out * 100)}% → ${Math.round(now.held_out * 100)}%`));
+        row.append(element("span", {
+          better: "Better than the base model on this task",
+          unchanged: "No clear change from the base model",
+          guessing: "Reads clauses about as well as guessing. Do not rely on it",
+          worse: "Reads clauses worse than the base model",
+        }[metrics.verdict], metrics.verdict === "better" ? "tag" : "tag caution"));
+      }
+      row.append(button(["worse", "guessing"].includes(metrics.verdict) ? "Use anyway" : "Use in Chat", () => trainingAction(async () => {
         await refreshModels();
         const picker = byId("local-select");
         const identifier = `adapter-${job.id}`;
@@ -282,7 +294,7 @@ function showTrainingJobs(jobs) {
         picker.value = identifier;
         applySettings();
         showPage("chat");
-      }), "primary"));
+      }), ["worse", "guessing"].includes(metrics.verdict) ? "secondary" : "primary"));
     }
     list.append(row);
   }
@@ -330,7 +342,7 @@ async function refreshTraining(showLibrary = false) {
     if ([...model.options].some(option => option.value === currentModel && !option.disabled)) model.value = currentModel;
     const active = showTrainingJobs(data.jobs);
     byId("training-runtime").textContent = data.runtime ?
-      "Training uses a held-out split. Loss measures fit on those examples." :
+      "Training uses a held-out split. Each run also sits a short reading exam before and after, because a lower loss can hide a model that reads clauses worse." :
       "Install the optional training dependencies to start a job.";
     byId("training-form").querySelector("button").disabled = !data.runtime || active || !model.value;
     if (active && !byId("training").hidden) trainingPoll = setTimeout(refreshTraining, 1500);
@@ -405,13 +417,9 @@ function applySettings() {
   byId("mode-help").textContent = {
     local: "Draft answers with a model on this device.",
     online: "Send your question to the selected provider. API charges may apply.",
-    sources: "Get reviewed summaries where available and read the supporting passages.",
+    sources: "Read the passages that best match your question.",
   }[mode];
-  byId("temperature").disabled = mode === "sources" || (online && provider.value === "openai");
-  byId("temperature").max = online && provider.value === "anthropic" ? 1 : 2;
-  if (Number(byId("temperature").value) > Number(byId("temperature").max)) {
-    byId("temperature").value = byId("temperature").max;
-  }
+  byId("temperature").disabled = mode === "sources" || (online && provider.value !== "gemini");
   byId("max-tokens").disabled = mode === "sources";
   const scope = byId("sources");
   for (const option of scope.options) option.disabled = online && !sharing && option.value !== "legal";
@@ -433,7 +441,7 @@ function applySettings() {
   byId("retrieval-help").textContent = {
     keyword: "Match specific words and provision numbers.",
     semantic: "Rank passages by meaning using the local embedding model.",
-    hybrid: "Combine keyword and semantic rankings with reciprocal rank fusion (RRF).",
+    hybrid: "Combine keyword and semantic scores.",
     off: mode === "sources" && !web ? sourceSearchHint : "No indexed passages are consulted for this answer.",
   }[retrieval.value];
 }
@@ -448,12 +456,16 @@ function renderSemantic({ phase, label, download_mb: downloadSize, device, compl
   for (const method of ["semantic", "hybrid"]) {
     methods.querySelector(`[value="${method}"]`).disabled = !active;
   }
+  if (active && !retrievalChosen && methods.value === "keyword") {
+    methods.value = "hybrid";
+    applySettings();
+  }
   button.hidden = active || working;
   button.disabled = false;
   button.textContent = phase === "failed" ? "Retry semantic setup" : "Enable semantic search";
   status.hidden = false;
   status.textContent = {
-    available: `${label} enables semantic and hybrid search. Setup uses bundled weights or downloads about ${downloadSize} MB. Searches run locally.`,
+    available: `${label} enables semantic and hybrid search. Setup downloads about ${downloadSize} MB once. Searches run locally.`,
     loading: `Preparing ${label}…`,
     indexing: `Indexing the legal library${device ? ` on ${device}` : ""} · ${completed ?? 0} of ${total ?? 0} passages`,
     ready: `Local embeddings ready · ${label}${device ? ` · ${device}` : ""}${cacheHit ? " · restored from cache" : ""}`,
@@ -466,7 +478,13 @@ async function refreshSemantic(method = "GET") {
   const button = byId("enable-semantic");
   button.disabled = true;
   try {
-    renderSemantic(await api("/api/retrieval/semantic", { method }));
+    let state = await api("/api/retrieval/semantic", { method });
+    // Weights already on disk need no download, so prepare the better search without asking.
+    if (state.phase === "available" && state.weights_local && !semanticRequested) {
+      semanticRequested = true;
+      state = await api("/api/retrieval/semantic", { method: "POST" });
+    }
+    renderSemantic(state);
   } catch (error) {
     const status = byId("semantic-status");
     status.hidden = false;
@@ -694,7 +712,7 @@ function renderReply(result, options, model) {
     keyword: "Keyword search", semantic: "Semantic search", hybrid: "Hybrid search", off: "Retrieval off",
   }[options.retrieval];
   const answerType = {
-    reviewed: "Reviewed legal summary", excerpts: "Indexed source excerpts",
+    reviewed: "Hand-written summary by the project author", excerpts: "Indexed source excerpts",
     draft: "Model draft", ungrounded: "Model draft without indexed sources", research_limit: "Library coverage",
   }[result.answer_kind];
   const caption = [answerType, result.answer_kind === "draft" || result.answer_kind === "ungrounded" || !answerType ? model : "",
@@ -811,9 +829,21 @@ async function refreshProfileSession() {
   byId("web-query").value = "";
   byId("web-enabled").checked = false;
   byId("mode").value = "sources";
-  byId("retrieval").value = "off";
+  byId("retrieval").value = "keyword";
+  retrievalChosen = false;
   await start(false);
   await showHistory();
+}
+
+function scrollToAnswer() {
+  if (byId("chat").hidden) return;
+  // Start a long answer at its question. A short one still sits just above the composer.
+  const question = [...byId("messages").querySelectorAll(".message.user")].at(-1);
+  const header = document.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
+  const threadBottom = byId("chat-body").getBoundingClientRect().bottom;
+  const toBottom = threadBottom - byId("composer-dock").getBoundingClientRect().top;
+  const toQuestion = question ? question.getBoundingClientRect().top - Math.max(header, 0) - 16 : toBottom;
+  window.scrollBy(0, Math.ceil(Math.min(toBottom, toQuestion)));
 }
 
 function scrollToLatest() {
@@ -848,6 +878,7 @@ function settings() {
     max_new_tokens: mode === "sources" ? capabilities.max_new_tokens : numeric("max-tokens"),
     passages: retrieval === "off" ? capabilities.passages : numeric("passages"),
     reranker: retrieval !== "off" && byId("reranker").value === "on",
+    handwritten_notes: byId("handwritten-notes").checked,
   };
   if (retrieval !== "off") choice.min_confidence = numeric("min-confidence");
   if (!byId("keyword-candidates").disabled) choice.keyword_candidates = numeric("keyword-candidates");
@@ -943,7 +974,10 @@ document.addEventListener("keydown", (event) => {
   }
 });
 byId("mode").addEventListener("change", applySettings);
-byId("retrieval").addEventListener("change", applySettings);
+byId("retrieval").addEventListener("change", () => {
+  retrievalChosen = true;
+  applySettings();
+});
 byId("web-enabled").addEventListener("change", applySettings);
 byId("chunk-words").addEventListener("input", updateOverlapLimit);
 byId("enable-semantic").addEventListener("click", () => refreshSemantic("POST"));
@@ -1070,7 +1104,7 @@ byId("composer").addEventListener("submit", (event) => {
     if (field.value.trim() === query) field.value = "";
     setStatus("");
     if (!byId("chat").hidden) field.focus({ preventScroll: true });
-    scrollToLatest();
+    scrollToAnswer();
   });
 });
 byId("question").addEventListener("keydown", (event) => {
@@ -1118,7 +1152,12 @@ async function start(restoreConversation = true) {
     for (const method of ["semantic", "hybrid"]) {
       byId("retrieval").querySelector(`[value="${method}"]`).disabled = !capabilities.semantic;
     }
-    byId("reranker").querySelector('[value="on"]').disabled = !capabilities.reranker;
+    const reranker = byId("reranker").querySelector('[value="on"]');
+    reranker.disabled = !capabilities.reranker;
+    if (capabilities.reranker) {
+      reranker.textContent = "On";
+      byId("reranker").value = "on";
+    }
     byId("temperature").value = capabilities.temperature;
     byId("max-tokens").value = capabilities.max_new_tokens;
     byId("passages").value = capabilities.passages;

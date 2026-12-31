@@ -55,9 +55,16 @@ def load_index(path: Path) -> HybridIndex | None:
     if not path.exists():
         return None
     with open(path, "rb") as f:
+        if f.read(40).startswith(b"version https://git-lfs"):
+            raise RuntimeError(f"{path} was not downloaded, only its Git LFS placeholder. Run `git lfs install` and `git lfs pull`.")
+        f.seek(0)
         index = pickle.load(f)
     # Old snapshots may lack fields added to Chunk since they were written.
     index.chunks = [type(chunk).model_validate(chunk.model_dump()) for chunk in index.chunks]
+    if index.chunks:
+        index.refresh_keywords()
+        if index._dense_vectors is not None:
+            index._prepare_dense()
     return index
 
 

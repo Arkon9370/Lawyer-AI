@@ -2,12 +2,12 @@ answer_mode: sources
 
 retrieval:
   embedding_model: null
-  dense_top_k: 20
-  bm25_top_k: 20
+  dense_top_k: 50
+  bm25_top_k: 50
   rerank_top_k: 5
   reranker_model: null
-  fusion_method: "rrf"
-  min_confidence: 0.35
+  min_confidence: 0.45
+  handwritten_notes: false  # answers written by the author, matched by pattern
 
 chunking:
   legal_max_tokens: 350

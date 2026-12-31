@@ -92,7 +92,7 @@
             <label class="sr" for="model-search">Search local models</label><input type="search" id="model-search" placeholder="Search by model name or size">
             <label class="check catalog-filter"><input type="checkbox" id="fit-only" checked> Show installed models and models that fit</label>
             <div class="object-list" id="model-list"></div>
-            <p class="fine left">Memory fit is an estimate. Add a compatible safetensors model folder or GGUF file to <code id="models-dir">models_store/</code> and refresh to use your own checkpoint.</p>
+            <p class="fine left">Models below about 3B often misread statutes, so with those the app quotes the law and does not let the model explain it. They can still answer from your own documents. Memory fit is an estimate. Add a compatible safetensors model folder or GGUF file to <code id="models-dir">models_store/</code> and refresh to use your own checkpoint.</p>
             <p class="help" id="model-status" role="status"></p>
           </div>
           <div id="online-models" class="object-list" hidden>
@@ -170,7 +170,7 @@
         </div>
         <div class="settings-section">
           <label for="retrieval">Retrieval (RAG)</label>
-          <select id="retrieval"><option value="off" selected>Off</option><option value="keyword">Keyword search</option><option value="semantic" disabled>Semantic search</option><option value="hybrid" disabled>Hybrid search</option></select><p class="help" id="retrieval-help"></p>
+          <select id="retrieval"><option value="off">Off</option><option value="keyword" selected>Keyword search</option><option value="semantic" disabled>Semantic search</option><option value="hybrid" disabled>Hybrid search</option></select><p class="help" id="retrieval-help"></p>
           <button class="secondary" id="enable-semantic" type="button" hidden>Enable semantic search</button>
           <p class="help" id="semantic-status" role="status" hidden></p>
           <label for="sources">Sources</label>
@@ -188,12 +188,14 @@
               <label>Temperature <input id="temperature" type="number" min="0" max="2" step="0.1" value="0.1"></label>
               <label>Max output tokens <input id="max-tokens" type="number" min="16" max="8192" value="512"></label>
               <label>Retrieved passages <input id="passages" type="number" min="1" max="30" value="5"></label>
-              <label>Keyword candidates <input id="keyword-candidates" type="number" min="1" max="100" value="20"></label>
-              <label>Semantic candidates <input id="semantic-candidates" type="number" min="1" max="100" value="20"></label>
+              <label>Keyword candidates <input id="keyword-candidates" type="number" min="1" max="100" value="50"></label>
+              <label>Semantic candidates <input id="semantic-candidates" type="number" min="1" max="100" value="50"></label>
               <p class="help">Candidates are scored first. Retrieved passages sets the maximum returned.</p>
-              <label>Minimum relevance score <input id="min-confidence" type="number" min="0" max="1" step="any" value="0.35"></label>
+              <label>Minimum relevance score <input id="min-confidence" type="number" min="0" max="1" step="any" value="0.45"></label>
               <p class="help">The app abstains when the best match scores below this value.</p>
-              <label>Reranker<select id="reranker"><option value="off">Off</option><option value="on" disabled>Cross-encoder</option></select></label>
+              <label>Reranker<select id="reranker"><option value="off">Off</option><option value="on" disabled>On · needs an NVIDIA GPU and a one-time download</option></select></label>
+              <label class="check"><input type="checkbox" id="handwritten-notes"> Prefer hand-written summaries</label>
+              <p class="help">Shows a short summary written by the project author when one matches your question. Off by default, so answers come from search.</p>
               <label>Document chunk size (words) <input id="chunk-words" type="number" min="50" max="1000" value="350"></label>
               <label>Document chunk overlap (words) <input id="chunk-overlap" type="number" min="0" max="349" value="60" aria-describedby="chunk-help"></label>
               <p class="help" id="chunk-help">Words repeated at each chunk boundary. Applies when you upload or replace a file.</p>

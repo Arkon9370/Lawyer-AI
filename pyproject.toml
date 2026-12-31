@@ -7,6 +7,8 @@ name = "lawyer-ai"
 version = "0.1.0rc3"
 description = "A local Indian legal research and document search workspace"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.128,<1",

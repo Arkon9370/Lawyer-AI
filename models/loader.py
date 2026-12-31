@@ -15,6 +15,10 @@ from typing import Callable
 from core.config import ModelConfig
 
 logger = logging.getLogger(__name__)
+# Transformers changes PyTorch's default number type while it loads a model, and that setting is
+# shared by every thread. Two models loading at once can end up with each other's type and fail.
+# Importing Transformers from two threads at once can fail too, so hold this for both.
+LOADING = threading.Lock()
 
 
 class ModelContextError(ValueError):
@@ -22,6 +26,8 @@ class ModelContextError(ValueError):
 
 
 class LocalLLM(ABC):
+    runs_locally = True
+
     @abstractmethod
     def generate(self, prompt: str, max_new_tokens: int, temperature: float, top_p: float, *, system: str | None = None) -> str:
         ...
@@ -213,6 +219,17 @@ class TransformersLLM(LocalLLM):
             raise generation_error
 
 
+def import_llama_cpp():
+    """Import llama-cpp-python. A CUDA build needs the CUDA libraries, which PyTorch
+    ships but the system may not, so load PyTorch and retry when the first import fails."""
+    try:
+        import llama_cpp
+    except (OSError, RuntimeError):
+        import torch  # noqa: F401
+        import llama_cpp
+    return llama_cpp
+
+
 class LlamaCppLLM(LocalLLM):
     """Run local GGUF models with the checkpoint's chat template when provided."""
 
@@ -223,16 +240,16 @@ class LlamaCppLLM(LocalLLM):
         if not path.is_file():
             raise FileNotFoundError(f"GGUF model file {str(path)!r} was not found. Check model.gguf_path.")
         try:
-            from llama_cpp import Llama, llama_supports_gpu_offload
+            llama_cpp = import_llama_cpp()
         except (ImportError, OSError, RuntimeError) as exc:
             raise RuntimeError(
                 "Install a compatible llama-cpp-python build and its runtime libraries to use model.gguf_path."
             ) from exc
-        offload = cfg.device != "cpu" and llama_supports_gpu_offload()
+        offload = cfg.device != "cpu" and llama_cpp.llama_supports_gpu_offload()
         if cfg.device in {"cuda", "mps"} and not offload:
             raise RuntimeError("This llama-cpp-python build cannot offload to a GPU. Install a GPU build or select CPU.")
         try:
-            self.llm = Llama(model_path=str(path), n_ctx=4096, n_gpu_layers=-1 if offload else 0, verbose=False)
+            self.llm = llama_cpp.Llama(model_path=str(path), n_ctx=4096, n_gpu_layers=-1 if offload else 0, verbose=False)
         except Exception as exc:
             raise RuntimeError(
                 f"Could not load GGUF model {str(path)!r}. Check GGUF compatibility. Details: {exc}"
@@ -285,4 +302,5 @@ class LlamaCppLLM(LocalLLM):
 def load_llm(cfg: ModelConfig) -> LocalLLM:
     if cfg.gguf_path:
         return LlamaCppLLM(cfg)
-    return TransformersLLM(cfg)
+    with LOADING:
+        return TransformersLLM(cfg)

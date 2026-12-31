@@ -2,7 +2,7 @@ include requirements.txt
 include configs/default.yaml
 include data/source_inventory.csv data/acquired_sources.json data/model_snapshots.json
 include data/legal/normalization_report.json data/legal/sample_corpus.json data/legal/reviewed_provisions.json
-include evaluation/indian_law_cases.json evaluation/indian_law_holdout.json
+include evaluation/indian_law_cases.json evaluation/indian_law_holdout.json evaluation/everyday_questions_tuning.json evaluation/everyday_questions_sealed.json evaluation/human_questions.json
 include data/training/T01.audit.json data/training/retrieval_benchmark.sample.json
 recursive-include tests *.py
 prune .venv

@@ -1,4 +1,10 @@
-"""Plain-language research notes tied to specific indexed provisions."""
+"""Hand-written answers, matched to questions by regular expression.
+
+These are not search or model output. They are off by default, must be switched
+on per request or with retrieval.handwritten_notes, and are labelled in the UI.
+Keep them off when measuring search quality: several patterns were written with
+the questions in evaluation/indian_law_cases.json in view.
+"""
 from __future__ import annotations
 
 import re
@@ -106,21 +112,8 @@ NOTES = (
 )
 
 CASE_DETAILS = re.compile(r"\b(?:my|our|i was|i am|i have|employer|landlord)\b", re.I)
-UNINDEXED_TOPICS = (
-    (r"\b(?:right to information act|rti act)\b", "Right to Information Act, 2005"),
-    (r"\b(?:gst act|cgst act|gst.{0,20}evas\w*|evas\w*.{0,25}gst)\b", "Central Goods and Services Tax Act, 2017"),
-    (r"\bincome[ -]tax act(?:,\s*|\s+)1961\b", "Income-tax Act, 1961"),
-)
-OUTSIDE_RESEARCH = re.compile(
-    r"\b(?:photosphere|recipe|weather forecast|astronomical|football score|palindrome.{0,30}python"
-    r"|who (?:is|was) (?:the )?prime minister)\b", re.I,
-)
 OFFICIAL_HOSTS = {"indiacode.nic.in", "upload.indiacode.nic.in", "indiacode.gov.in", "legislative.gov.in",
                   "incometaxindia.gov.in", "labour.gov.in", "moef.gov.in", "wipo.int"}
-
-
-def unindexed_topic(query: str) -> str | None:
-    return next((name for pattern, name in UNINDEXED_TOPICS if re.search(pattern, query, re.I)), None)
 
 
 def official_source(chunk: Chunk) -> bool:

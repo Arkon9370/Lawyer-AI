@@ -33,17 +33,18 @@ class ModelConfig:
     max_new_tokens: int = 512
     device: str = "auto"  # Transformers: auto | cuda | mps | cpu
     gguf_path: str | None = None  # optional CPU/llama.cpp path
+    explains_law: bool = True  # False for small models, which misread statutes. The app then quotes the law instead.
 
 
 @dataclass
 class RetrievalConfig:
     embedding_model: str | None = None
-    dense_top_k: int = 20
-    bm25_top_k: int = 20
+    dense_top_k: int = 50
+    bm25_top_k: int = 50
     rerank_top_k: int = 5
     reranker_model: str | None = None
-    fusion_method: str = "rrf"  # reciprocal rank fusion
-    min_confidence: float = 0.35  # below this -> abstain / ask clarifying question
+    min_confidence: float = 0.45  # below this -> abstain / ask clarifying question
+    handwritten_notes: bool = False  # answer from legal/research.py when a note matches
 
 
 @dataclass

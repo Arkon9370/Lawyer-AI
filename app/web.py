@@ -37,7 +37,8 @@ from models.loader import LazyLLM, ModelContextError, load_llm
 from models.providers import CloudLLM, OnlineModel, ProviderCredentials, ProviderError, list_models
 from rag.chunker import ChunkLimitError, chunk_user_document
 from rag.hybrid import HybridIndex
-from rag.semantic import SemanticSetup
+from rag.reranker import local_reranker
+from rag.semantic import SemanticSetup, shipped_vectors
 from rag.web_search import WebSearchInputError, WebSearchOptions, has_configured_key, search_web
 from training.data import MAX_BYTES as DATASET_FILE_LIMIT
 from training.jobs import JobRequest, TrainingJobs, runtime_available
@@ -69,6 +70,7 @@ class Question(BaseModel):
     semantic_candidates: int | None = Field(default=None, ge=1, le=100)
     min_confidence: float | None = Field(default=None, ge=0, le=1)
     reranker: bool = False
+    handwritten_notes: bool | None = None
     temperature: float = Field(default=0.1, ge=0, le=2)
     max_new_tokens: int = Field(default=512, ge=16, le=8192)
 
@@ -125,20 +127,14 @@ def build_web_app(cfg: AppConfig, *, desktop_device: str | None = None) -> FastA
         legal = HybridIndex("legal_global", None)
     embedding_name = cfg.retrieval.embedding_model or legal.embedding_model_name
     dense_legal = legal if embedding_name and legal.embedding_model_name == embedding_name else None
-    semantic_setup = SemanticSetup(legal, cfg.models_dir / "embeddings")
+    semantic_setup = SemanticSetup(legal, cfg.models_dir / "embeddings", shipped_vectors(cfg.index_dir))
     llm = None
     loaded_model_id = None
     history = HistoryStore(cfg.conversations_dir)
     catalog = ModelCatalog(cfg.model if cfg.answer_mode == "model" else None, import_dir=cfg.models_dir, desktop_device=desktop_device)
     if desktop_device:
         app.state.desktop_catalog = catalog
-    reranker_model = cfg.retrieval.reranker_model
-    if not reranker_model and find_spec("sentence_transformers"):
-        bundled = (cfg.models_dir / "checkpoints/cross-encoder/ms-marco-MiniLM-L6-v2"
-                   / "233902d25c440f23af6f7d6e94d2946bac0bee0a")
-        weights = bundled / "model.safetensors"
-        if weights.is_file() and weights.stat().st_size > 1024:
-            reranker_model = str(bundled)
+    reranker_model = cfg.retrieval.reranker_model or (local_reranker() if desktop_device != "cpu" else None)
     model_label = Path(cfg.model.gguf_path or cfg.model.base_model).name if cfg.answer_mode == "model" else None
     sessions: dict[str, Workspace] = {}
     sessions_lock = Lock()
@@ -296,7 +292,9 @@ def build_web_app(cfg: AppConfig, *, desktop_device: str | None = None) -> FastA
                 if job["phase"] == "completed":
                     base = job["options"]["model"]
                     inventory["models"].append({
-                        "id": f"adapter-{job['id']}", "label": f"{job['dataset']['title']} · {CATALOG[base].label}",
+                        "id": f"adapter-{job['id']}", "label": f"{job['dataset']['title']} · {CATALOG[base].label}"
+                        + {"worse": " · worse than base", "guessing": " · reads clauses by guessing"}.get(
+                            job.get("metrics", {}).get("verdict"), ""),
                         "kind": "adapter", "installed": True,
                         "usable": base in ready and job["base_revision"] == CATALOG[base].revision,
                         "fit": "Locally trained LoRA adapter for this profile.",
@@ -610,7 +608,10 @@ def build_web_app(cfg: AppConfig, *, desktop_device: str | None = None) -> FastA
                     user_index = session.dense_index
                 settings = replace(
                     cfg,
-                    model=replace(cfg.model, max_new_tokens=question.max_new_tokens),
+                    model=replace(
+                        cfg.model, max_new_tokens=question.max_new_tokens,
+                        explains_law=not selected_model or catalog.explains_law(local_id),
+                    ),
                     generation=replace(cfg.generation, temperature=question.temperature),
                     retrieval=replace(
                         cfg.retrieval,
@@ -637,6 +638,8 @@ def build_web_app(cfg: AppConfig, *, desktop_device: str | None = None) -> FastA
                     memory.session_id, query, memory,
                     use_legal=use_legal, use_uploads=use_uploads, retrieve=retrieval_on,
                     legal_statuses=legal_statuses,
+                    use_notes=cfg.retrieval.handwritten_notes
+                    if question.handwritten_notes is None else question.handwritten_notes,
                 )
                 del memory.turns[:-memory.recent_turns]
                 if result.answer_kind or (generator is not None and not result.abstained):

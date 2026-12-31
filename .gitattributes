@@ -1,6 +1,3 @@
 /data/legal/local/*.pdf filter=lfs diff=lfs merge=lfs -text
 /indexes/legal/legal_global.pkl filter=lfs diff=lfs merge=lfs -text
 /data/training/local/T01.jsonl -text
-/models_store/checkpoints/** -text -whitespace
-/models_store/checkpoints/**/*.onnx filter=lfs diff=lfs merge=lfs -text
-/models_store/checkpoints/**/*.safetensors filter=lfs diff=lfs merge=lfs -text

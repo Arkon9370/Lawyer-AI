@@ -1,23 +1,27 @@
 # Lawyer AI
 
-A local web application for researching Indian legal materials and searching uploaded documents.
+Ask a question about Indian law in everyday words and read the section that answers it. Everything runs on your own computer: search, uploads, and an optional local language model.
+
+![Demo: a theft question, its source, a law the library does not hold, a question about an uploaded lease, and a cited answer from a local model](docs/images/demo.gif)
+
+**How well it works.** On 46 real questions from Law Stack Exchange, a section cited by the people who answered came first for 13 (28%) and was in the top five for 18 (39%). The original version managed 1 and 3. Use it to find where to start reading, not as the last word. [How this was measured, and what it does not show](#search-quality)
 
 ## Project status
 
-Active development. Package version `0.1.0rc3`. Last updated 10 December 2026. The application baseline for this documentation is commit `ed07a24` from 4 December 2026.
+Active development. Package version `0.1.0rc3`. Checked on Linux under WSL 2 with an NVIDIA RTX 4050 laptop GPU in December 2026.
 
-| Feature | Status | Notes |
+| Feature | Status | What was checked |
 | --- | --- | --- |
-| Local workspace and legal source search | Completed | Started the server, ingested the demo corpus, and retrieved an indexed provision. Tests cover reviewed summaries, edition selection, and citation checks. |
-| Uploads and document search | Completed | Verified TXT upload and retrieval with a synthetic lease. PDF, DOCX, JPEG, and PNG are implemented. The installed smoke script includes PDF, DOCX, and OCR checks. |
-| Semantic and hybrid retrieval | Completed | Verified semantic setup from existing weights and hybrid retrieval of a synthetic upload. |
-| Cross-encoder reranking | Completed | A live hybrid search with the bundled reranker ranked the relevant synthetic lease first. |
-| Local Transformers generation and model catalog | Completed | Opened the catalog and generated text with a local SmolLM2-135M checkpoint. Live catalog downloads are To be confirmed. |
-| GGUF generation | In Progress | Implemented with backend tests using test doubles. Live platform and offload verification is To be confirmed. |
-| Local profiles and chat history | Completed | Verified profile sign-in and a saved conversation. Automated tests cover persistence and isolation. |
-| Online models and web search | In Progress | Implemented with mocked provider tests. Live credentialed checks are To be confirmed. |
-| Dataset management and LoRA training | In Progress | Verified the signed-in dataset workspace. Full training and adapter reuse are To be confirmed. |
-| Production corpus | Planned | The checkout contains acquired and normalized material. Production coverage, maintenance, and redistribution permissions are To be confirmed. |
+| Legal search | Works | Hybrid search is the default once its embeddings are ready. Scores are under [Search quality](#search-quality). |
+| Uploads | Works | DOCX, TXT, PNG, and a scanned PDF through OCR, using synthetic files. Damaged, empty, oversized, and unsupported files are refused. |
+| Local GGUF models | Works | Qwen3 4B (Q4_K_M) on the GPU, through the app. |
+| Local Transformers models | Works for your own documents | SmolLM2 and Qwen2.5 0.5B misread the law in testing. With models under about 3B the app quotes the law and does not let the model explain it. |
+| Checks on model drafts | Works, with limits | Catches missing sources, wrong figures, and text that drifts from the cited section. A local model also reads its own answer against the law: Qwen3 4B caught 12 of 12 plainly reversed statements, but it let through some answers that mix up two rules. |
+| Profiles and history | Works | Sign-in, saved conversations, and isolation between profiles. |
+| LoRA training | Runs, as a demonstration | Real 24-step runs on two small models matched the practice answers better, yet they scored 6 of 12 on the reading exam, which is no better than guessing. The app says so instead of calling them improved. |
+| Online models and web search | Partly tested | OpenAI, Anthropic, Gemini, and LangSearch were contacted for real with an invalid key, and each error was explained correctly. Successful answers are tested with simulated services only, because no paid key was available. |
+| Native Windows | Works | On Windows 11 with Python 3.13, 70 tests passed and one that needs PyTorch was skipped. The app started, prepared semantic search in 10 seconds, and answered questions about the law and an uploaded lease. |
+| macOS | Not tested | The [test workflow](.github/workflows/tests.yml) covers macOS, Windows, and Linux once the repository is pushed. |
 
 ## Table of contents
 
@@ -34,6 +38,7 @@ Active development. Package version `0.1.0rc3`. Last updated 10 December 2026. T
 - [Running the application](#running-the-application)
 - [User guide](#user-guide)
 - [API reference](#api-reference)
+- [Search quality](#search-quality)
 - [Testing](#testing)
 - [Troubleshooting](#troubleshooting)
 - [Roadmap](#roadmap)
@@ -41,22 +46,22 @@ Active development. Package version `0.1.0rc3`. Last updated 10 December 2026. T
 
 ## Overview
 
-Lawyer AI helps a person working with Indian legal materials locate an indexed provision, read the supporting text, or find language in their own documents. It supports individual research from a browser connected to a loopback server. Source search returns indexed wording or a reviewed summary where available. Local and online models can draft an explanation using retrieved material.
+Lawyer AI helps a person working with Indian legal materials locate an indexed provision, read the supporting text, or find language in their own documents. It supports individual research from a browser connected to a loopback server. Source search returns the wording of the law. Local and online models can draft an explanation using retrieved material.
 
-Coverage depends on the indexed corpus, its editions, and any uploaded text. Demo records are placeholders. The acquired corpus is a separate collection with documented source and reuse questions. Generated explanations can contain unsupported claims, and automated citation, amount, and duration checks cover only specific failure modes. Treat results as research material and check the original source before relying on an answer.
+Coverage depends on the indexed corpus, its editions, and any uploaded text. The library holds the Constitution, the three 2023 criminal codes and the Acts they replaced, the Contract Act, the Consumer Protection Act, and a few sections of other Acts. For common topics it lacks, such as rent, divorce, or cheque bounce, the app names the missing law. Generated explanations can contain unsupported claims, and automated citation, amount, and duration checks cover only specific failure modes. Treat results as research material and check the original source before relying on an answer.
 
 ## Key features
 
-- Search indexed legal materials by keyword, semantic similarity, or a hybrid of both. Filter the legal library by edition and inspect supporting passages.
+- Search indexed legal materials by keyword, semantic similarity, or a hybrid of both. Everyday words such as “stolen” or “FIR” are matched to the words the statutes use. Filter the library by edition and open the full text of every source.
 - Extract text from PDF, DOCX, TXT, JPEG, and PNG. Tesseract supplies OCR for scanned material. Upload retrieval is scoped to the current workspace.
-- Generate with local Transformers or GGUF models, or connect to OpenAI, Anthropic, or Gemini. LangSearch can return web results separately.
+- Draft answers with local Transformers or GGUF models, or connect to OpenAI, Anthropic, or Gemini. Each accepted draft shows the text of the law below it. LangSearch can return web results separately.
 - Save conversations in a local profile. Browse available models and, with the training runtime installed, manage datasets and train local LoRA adapters.
 
 ## Screenshots
 
 ![Chat workspace with a question composer and answer settings](docs/images/01-chat-workspace.png)
 
-Chat with the answer settings panel on the right. All screenshots use demo data at 1440 × 900. Workflow screenshots appear in the [user guide](#user-guide).
+Chat with the answer settings panel on the right. Screenshots use synthetic uploads at 1440 × 900. Workflow screenshots appear in the [user guide](#user-guide).
 
 ## Tech stack
 
@@ -114,7 +119,7 @@ flowchart TD
     Extract --> Session[Session index]
     Legal --> Retrieve[Retrieval]
     Session --> Retrieve
-    Retrieve --> Result[Reviewed summary, excerpt, draft, or abstention]
+    Retrieve --> Result[Excerpt, checked draft, or refusal]
     Result --> Browser[Browser]
     Result --> History[(Signed-in history)]
 ```
@@ -141,7 +146,7 @@ sequenceDiagram
     A-->>B: Return result
 ```
 
-The browser selects retrieval, source scope, and answer mode for each request. The backend can return a reviewed summary, source wording, a draft, or an abstention.
+The browser selects retrieval, source scope, and answer mode for each request. The backend returns source wording, a checked draft, or a refusal. A small set of hand-written summaries can be switched on in Advanced settings and is off by default.
 
 ### Database
 
@@ -171,12 +176,12 @@ Profiles own logins and conversations. Conversations contain turns. Application 
 
 ## Prerequisites
 
-Install Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/). Use Git for checkout-based setup. Git LFS is needed to retrieve selected large tracked assets. OCR requires Tesseract on the system path. Base keyword search runs without GPU dependencies. Model, embedding, and training runtimes require additional packages and may require model downloads. Review checkpoint sizes before fetching large assets. [Tesseract installation guide](https://tesseract-ocr.github.io/tessdoc/Installation.html)
+Install Python 3.12 or 3.13 and [uv](https://docs.astral.sh/uv/getting-started/installation/). Use Git for checkout-based setup. Install [Git LFS](https://git-lfs.com/) before cloning, because the legal index is stored with it. OCR requires Tesseract on the system path. Base keyword search runs without GPU dependencies. Model, embedding, and training runtimes require additional packages and may require model downloads. Review checkpoint sizes before fetching large assets. [Tesseract installation guide](https://tesseract-ocr.github.io/tessdoc/Installation.html)
 
 ## Installation and setup
 
-1. Obtain the project checkout or a source archive, then open a terminal in its root directory. Release artifact availability is To be confirmed.
-2. Follow the commands for your platform. Linux x86-64 was tested with an existing environment and demo workspace. I also installed the checkout in a fresh Linux virtual environment using cached packages. Fresh-machine setup and native Windows, WSL 2, and macOS are To be confirmed.
+1. Clone the repository with Git LFS installed, then open a terminal in its root directory.
+2. Follow the commands for your platform. The steps were checked in a fresh virtual environment under WSL 2. The app was also run on native Windows 11. macOS has not been tested.
 3. Add optional dependencies only for the workflow you intend to use.
 
 ### Linux, macOS, and WSL 2
@@ -204,7 +209,7 @@ uv pip install -r requirements.txt
 | Feature | Command from the checkout |
 | --- | --- |
 | Transformers inference | `uv pip install ".[models]"` |
-| Custom embeddings and reranking | `uv pip install ".[retrieval]"` |
+| Better ranking on an NVIDIA GPU, custom embeddings | `uv pip install ".[retrieval]"`, then `python -m rag.reranker` to download the reranker (about 600 MB) |
 | LoRA training | `uv pip install ".[training]"` |
 | GGUF inference | `uv pip install ".[gguf]"` |
 | Test suite | `uv pip install ".[test]"` |
@@ -320,30 +325,25 @@ The bundles contain neither model weights nor the legal corpus. On the first onl
 
 ### Search a legal provision
 
-1. In an empty demo workspace, ingest the sample corpus before starting the server. Point `AI_LAWYER_HOME` at a new writable directory to keep demo data separate from your legal index.
+1. Start the app from the checkout. The legal index is included, so keyword search works at once.
+2. In **Answer settings**, choose **Enable semantic search**. The first time, this downloads a 134 MB model. The app then switches to **Hybrid search**, and does so by itself on later starts.
+3. Ask “What is the punishment for theft?” Expect Section 303 of the Bharatiya Nyaya Sanhita, including the punishment clause. Select a source button to read the full section.
 
-   ```bash
-   uv run --no-project python ingest.py --legal-corpus data/legal/sample_corpus.json
-   ```
-
-2. In Answer settings, choose **Source search**, **Keyword search**, and **Legal library only**. Retrieval defaults to **Off**. On a smaller screen, open Answer settings from the **Settings** button.
-3. Ask “What does Section 318 of the BNS say?” Expect a demo-marked excerpt with a source button. Select that button to inspect the indexed wording.
-
-![Statutory lookup with a demo-marked source excerpt](docs/images/02-legal-source-search.png)
+![Theft question answered with the wording of Section 303](docs/images/02-legal-source-search.png)
 
 ![Opened source detail showing provenance and indexed wording](docs/images/03-source-passage.png)
 
 ### Search an uploaded document
 
 1. Open **Documents** and select **Upload files**, or choose **Attach** in Chat. Use a TXT fixture containing “The tenancy agreement requires thirty calendar days of written termination notice.”
-2. Confirm the file appears under uploads. In Chat, select **Source search**, **Keyword search**, and **My uploads only**.
+2. Confirm the file appears under uploads. In Chat, select **Source search** and **My uploads only**.
 3. Ask about the termination notice in the document. Expect the matching wording with a source button for the uploaded file.
 
 ![Documents screen with the indexed demo legal library](docs/images/04-documents-library.png)
 
 ![Uploads view listing the synthetic lease](docs/images/05-document-upload.png)
 
-![Chat result quoting the synthetic lease notice clause](docs/images/06-document-answer.png)
+![Chat result quoting the deposit clause of a synthetic lease](docs/images/06-document-answer.png)
 
 ### Save and reopen a conversation
 
@@ -358,28 +358,26 @@ The bundles contain neither model weights nor the legal corpus. On the first onl
 ### Select and use a local model
 
 1. Install the relevant runtime. Open **Models**, choose an installed compatible checkpoint, and select **Use model**. A download can be large. The model inventory reports size and estimated fit.
-2. Ask a question that needs local generation. The local model selector reports loading and readiness. With retrieval enabled, a draft can fall back to indexed wording if the app cannot verify its claims with the available checks.
+2. Ask a question that needs local generation. The local model selector reports loading and readiness. For written answers about the law, choose a model of about 3B or larger. **Qwen3 4B** in the catalogue downloads as one 2.5 GB file and needs the GGUF runtime. With a smaller model the app quotes the law and lets the model answer only from your own documents. If a draft fails the checks, the app shows the wording of the law instead.
 3. For a basic check, set retrieval to **Off**, select a local model, and ask for the capital of France. Expect a model draft without indexed sources.
 
 ![Model catalog with installed checkpoints and hardware estimates](docs/images/09-model-catalog.png)
 
-The local model directory was hidden for this capture.
-
 ![Local answer settings showing that the selected model is ready](docs/images/10-local-model-ready.png)
 
-![Local model answer to the demo question with retrieval off](docs/images/11-local-model-answer.png)
+![Cited answer from a local Qwen3 4B model with the text of the law below it](docs/images/11-local-model-answer.png)
 
 The [SmolLM2-360M model card](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct) describes the default Transformers checkpoint configured for model mode.
 
 ### Enable semantic retrieval and reranking
 
-1. In **Answer settings**, choose **Enable semantic search**. Wait for the embeddings-ready status. Setup uses bundled weights when available or may download model files.
-2. Select **Semantic search** or **Hybrid search**. Hybrid search combines keyword and semantic rankings with reciprocal rank fusion.
-3. With the retrieval extra and a configured or detected checkpoint, select **Cross-encoder** under **Advanced settings**. It reranks eligible candidates. Reviewed answers and exact provision lookup may use dedicated paths.
+1. In **Answer settings**, choose **Enable semantic search**. Wait for the embeddings-ready status. The first use downloads a 134 MB model. Embeddings for the included library ship with the repository.
+2. Select **Semantic search** or **Hybrid search**. Hybrid search adds the keyword score to the semantic score, so a passage that is clearly the best match keeps its lead.
+3. A reranker is optional and needs an NVIDIA GPU. It reads the question and each passage together, which helps with questions told as a story. Install the models extra, download it once (about 600 MB) with `python -m rag.reranker`, and restart the app. It is then on by default. Without a GPU it takes more than 20 seconds per question, so the app skips it.
 
 ![Answer settings showing embeddings ready and Hybrid search selected](docs/images/12-semantic-retrieval.png)
 
-The semantic runtime uses pinned MiniLM checkpoints for [CUDA](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/tree/1110a243fdf4706b3f48f1d95db1a4f5529b4d41) and [CPU ONNX](https://huggingface.co/Qdrant/all-MiniLM-L6-v2-onnx/tree/d13954661f83248295ba75c1ed411eef3b7b936e).
+The semantic runtime uses a pinned revision of [BGE small v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5/tree/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a), as safetensors on CUDA and as ONNX on a CPU. Uploaded documents are indexed clause by clause.
 
 ![Advanced settings showing Cross-encoder reranking selected](docs/images/15-reranker-selected.png)
 
@@ -389,19 +387,17 @@ The semantic runtime uses pinned MiniLM checkpoints for [CUDA](https://huggingfa
 2. To search the web, turn on **Search the web**. Use a LangSearch key or ask the operator to configure one. **Web search terms** can override the question sent to LangSearch.
 3. Expect provider-generated text or separate web links. Online models receive the question, applicable recent context, and selected passages. Sharing retrieved upload excerpts requires explicit permission. Use **Clear key** to remove the key from the tab.
 
-Screenshot pending: live online model and web search results using an approved demo account. [LangSearch API guide](https://docs.langsearch.com/reference/search-api-guide)
+[LangSearch API guide](https://docs.langsearch.com/reference/search-api-guide)
 
 ### Open the training workspace
 
 1. Install the training extra, sign in, and open **Training**. Choose the synthetic contract-clause dataset or import compatible JSONL.
-2. Choose an eligible installed base model and training settings. **Start fine-tuning** queues a local LoRA job. A completed job reports held-out loss before and after training, which measures dataset fit.
+2. Choose an eligible installed base model and training settings. **Start fine-tuning** queues a local LoRA job. A completed job reports held-out loss, which measures dataset fit. It also reports a reading exam taken before and after training: 12 yes-or-no questions about clauses the model never trained on. The app says so when a model reads clauses worse than its base, or no better than guessing.
 3. Use **Use in Chat** to select a completed adapter. Dataset imports and job artifacts are stored in the local workspace. A restart marks unfinished runs interrupted.
 
 ![Signed-in Training workspace with the synthetic dataset workflow](docs/images/13-training-workspace.png)
 
 ![Training form showing the synthetic dataset and local fine-tuning settings](docs/images/14-training-dataset.png)
-
-Screenshot pending: completed training job and adapter selection in Chat. A full training run is To be confirmed.
 
 ## API reference
 
@@ -419,15 +415,55 @@ The browser uses a local JSON API. Start with `POST /api/session` and pass the r
 | `POST /api/providers/connection` | Check a provider connection and list models. |
 | `GET /api/training`, `POST /api/training/jobs` | View the training workspace or queue a job. |
 
+## Search quality
+
+Each question goes through the app with no language model selected. A question counts as correct when a section that answers it is shown first, or among the first five. Hybrid search is the default. The reranker is optional and needs an NVIDIA GPU.
+
+**Real questions from people.** 46 question titles from [Law Stack Exchange](https://law.stackexchange.com). The right section is one that a person cited in an answer there.
+
+| 46 questions | Original | Now, keyword | Now, hybrid | Now, with reranker |
+| --- | --- | --- | --- | --- |
+| Right section first | 1 (2%) | 7 (15%) | **13 (28%)** | 12 (26%) |
+| Right section in the top five | 3 (7%) | 9 (20%) | **18 (39%)** | 18 (39%) |
+| Refused although the library has the answer | 26 | 20 | **4** | 3 |
+
+**The law's own examples.** Many sections include an “Illustration”, a short story that shows the section at work. Each story is used as a question after its conclusion is removed, and the illustrations are removed from the searched text.
+
+| 135 stories from 69 sections | Original | Now, keyword | Now, hybrid | Now, with reranker |
+| --- | --- | --- | --- | --- |
+| Right section first | 26 (19%) | 16 (12%) | **33 (24%)** | 46 (34%) |
+| Right section in the top five | 49 (36%) | 28 (21%) | **59 (44%)** | 70 (52%) |
+| Refused although the library has the answer | 6 | 74 | **3** | 2 |
+
+“Original” is hybrid search at commit `8cd520e`.
+
+**What to keep in mind**
+
+- The search was finished before either test was opened. Afterwards two small fixes were made for problems found elsewhere: a closing “what can I do?” is ignored, and “fake” goods are matched to “spurious goods”. Both tests were scored again and no hybrid figure changed.
+- No lawyer has checked the labels. In the first test, an AI agent copied them from the answers and mapped repealed sections to the current Acts. 30 of the 46 come from answers that were not marked as accepted.
+- The labels are incomplete. For example, a question about section 354 of the Indian Penal Code counts as wrong when the app shows that section, because the label is its replacement in the new Act.
+- Another 40 questions there have no labelled section in the library. The app refused 15 of them and showed its nearest sections for the rest, which may be of no use.
+- On 80 [everyday questions written by an AI agent](evaluation/everyday_questions_sealed.json) the right section comes first for 56 and is in the top five for 68. That set was used for tuning, so those figures are flattering.
+
+**Hand-written summaries.** The project contains some answers written by hand and matched by regular expressions. Several were written with the project's own test cases in view. They are off by default and are not used in any score above. On those older [test cases](evaluation/indian_law_cases.json), the expected section comes first for 10 of 14 without them and 14 of 14 with them.
+
+**Model drafts.** With Qwen3 4B, 9 of 12 test questions gave a draft that passed the checks. The other three showed the wording of the law instead. An AI agent read the nine against the law. Six were sound. Three had a mistake: one offered compensation under a section that only sets a criminal penalty, one ran two exceptions to murder together, and one gave two different minimum sentences for an acid attack without saying when each applies. The app prints the law under every draft for this reason. This is a small check, not a benchmark.
+
+Run it again:
+
+```bash
+uv run --no-project python -m evaluation.search_quality   # real questions
+uv run --no-project python -m evaluation.illustrations    # the law's own examples; add --reranker with a GPU
+```
+
 ## Testing
 
 ```bash
 uv pip install ".[test]"
 uv run --no-project python -m pytest -q
-uv run --no-project python evaluate.py
 ```
 
-The audit passed 49 tests on Linux. The retrieval benchmark uses the sample corpus and placeholder labels. The [installed smoke script](tests/smoke_installed.py) is intended for a wheel installed outside the checkout. For an indexed running app, use the [answer-quality evaluator](evaluation/answer_quality.py) with a suitable `--url` and `--output`. The [holdout cases](evaluation/indian_law_holdout.json) provide a separate question set. Phrase checks support review and should be paired with reading the answers and checking their sources.
+71 tests pass on Linux. They use small fixtures and need no model download. For a running app, the [answer-quality evaluator](evaluation/answer_quality.py) checks sources and key phrases. `evaluate.py` runs a demonstration on placeholder data. The [installed smoke script](tests/smoke_installed.py) is for a wheel installed outside the checkout.
 
 ## Troubleshooting
 
@@ -435,20 +471,26 @@ The audit passed 49 tests on Linux. The retrieval benchmark uses the sample corp
 | --- | --- |
 | Page fails to connect | Confirm the server terminal is running and the browser port matches `--port`. |
 | Source search prompts for a retrieval method | Select Keyword, Semantic, or Hybrid search, or enable web search. |
-| Legal library is empty | Ingest a supported corpus, then restart the server. Use `--replace` only when rebuilding or replacing the existing index. |
+| The app says the index is only a Git LFS placeholder | Run `git lfs install` and `git lfs pull`, then start the app again. |
+| Legal library is empty | Check that Git LFS fetched `indexes/legal/legal_global.pkl`, or ingest a supported corpus, then restart the server. Use `--replace` only when rebuilding or replacing the existing index. |
 | A scanned document has no searchable text | Verify Tesseract with `tesseract --version` and check source image quality. |
 | A model is unavailable or cannot fit | Check the runtime, model files, and available RAM or VRAM. Reduce the requested output length if the prompt exceeds the model context window. |
-| Semantic setup or reranking is unavailable | Check model files and the server logs. For reranking, verify that the retrieval extra and a complete checkpoint are available. |
+| Semantic setup or reranking is unavailable | Check model files and the server logs. For reranking, run `python -m rag.reranker` and check that an NVIDIA GPU is available. |
 | A large asset contains only a Git LFS pointer | Check Git LFS and the object sizes before fetching the needed files. |
 
 ## Roadmap
 
-Current milestones, owners, and target dates are To be confirmed. Historical project notes identified a versioned legal corpus, multilingual retrieval and OCR, document comparison, and model benchmarking as future work. Production corpus coverage and full adapter evaluation remain open.
+Next steps, in order of value:
+
+1. Have a lawyer review the labels of the 46 real questions, and collect more questions from people.
+2. Rewrite questions with the local model before searching. Real questions remain the weakest point.
+3. Index more Acts, starting with rent, family, cheque, and traffic law.
+4. Test on macOS, and with a live online provider.
 
 ## Contributing, licence, and acknowledgements
 
-**Contributing.** The maintainer’s contribution process and support channel are To be confirmed. The [test commands](#testing) and [architecture guide](docs/ARCHITECTURE.md) describe how to validate changes locally.
+**Contributing.** Open an issue to report a wrong or missing section. The [test commands](#testing) and [architecture guide](docs/ARCHITECTURE.md) describe how to validate changes locally.
 
-**Licence.** The project licence is To be confirmed. Dependency, model, dataset, and corpus terms are separate. Preserve applicable third-party notices when distributing a bundle. pypdfium2 is available under Apache-2.0 or BSD-3-Clause, and its upstream wheels include PDFium and third-party notices. [pypdfium2 licensing](https://github.com/pypdfium2-team/pypdfium2#licensing)
+**Licence.** The code is available under the [MIT licence](LICENSE). The question titles in [human_questions.json](evaluation/human_questions.json) are by the Law Stack Exchange users named there, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Dependency, model, dataset, and corpus terms are separate. Preserve applicable third-party notices when distributing a bundle. pypdfium2 is available under Apache-2.0 or BSD-3-Clause, and its upstream wheels include PDFium and third-party notices. [pypdfium2 licensing](https://github.com/pypdfium2-team/pypdfium2#licensing)
 
 **Acknowledgements.** The initial project history credits the ChatLawyerAI and Gemini-based multimodal RAG prototypes. The [acquisition manifest](data/acquired_sources.json), [normalization report](data/legal/normalization_report.json), [source inventory](data/source_inventory.csv), and [checkpoint manifest](data/model_snapshots.json) record upstream sources and revisions. The [T01 audit](data/training/T01.audit.json) attributes the MIKE dataset to its publisher under CC BY 4.0 and documents the hold on factual fine-tuning. Reproduce the audit with `python -m training.audit data/training/local/T01.jsonl` when the pinned dataset is available. [Reviewed provisions](data/legal/reviewed_provisions.json)
